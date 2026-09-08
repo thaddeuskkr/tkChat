@@ -19,7 +19,10 @@ requirements, commands, permissions, configuration, and player-visible behavior.
   LuckPerms/LibertyBans integration, MariaDB, and RabbitMQ.
 - `paper-platform`: shared thin Paper/Purpur backend bridge.
 - `fabric-platform`: shared thin Fabric bridge, with `mc_1_21` and `modern` version-family source sets.
-- `paper-targets` and `fabric-targets`: lightweight target projects using the shared platform builds.
+- `forge-platform`: shared thin Forge bridge, split at Forge networking, runtime mappings, event-bus, and
+  Minecraft identifier API boundaries.
+- `paper-targets`, `fabric-targets`, and `forge-targets`: lightweight target projects using the shared
+  platform builds.
 
 ## Architecture invariants
 
@@ -73,7 +76,8 @@ requirements, commands, permissions, configuration, and player-visible behavior.
 
 ## Platform and artifact matrix
 
-Gradle must run on Java 25 for the complete build. Java toolchains compile the 1.21 targets for Java 21.
+Gradle must run on Java 25 for the complete build. Java toolchains compile Forge 1.20-1.20.4 for Java 17
+and the 1.20.6/1.21 targets for Java 21.
 
 | Target | Compiled against | Advertised Minecraft versions | Artifact task |
 | --- | --- | --- | --- |
@@ -84,15 +88,39 @@ Gradle must run on Java 25 for the complete build. Java toolchains compile the 1
 | Fabric 1.21.x | Minecraft 1.21 family source set | 1.21-1.21.11 | `:fabric-1-21:remapJar` |
 | Fabric 26.1.x | Minecraft 26.1 modern source set | 26.1-26.1.2 | `:fabric-26-1:jar` |
 | Fabric 26.2 | Minecraft 26.2 modern source set | 26.2 | `:fabric-26-2:jar` |
+| Forge 1.20 | Forge 46.0.14 / Minecraft 1.20 | 1.20 | `:forge-1.20:releaseJar` |
+| Forge 1.20.1 | Forge 47.0.0 / Minecraft 1.20.1 | 1.20.1 | `:forge-1.20.1:releaseJar` |
+| Forge 1.20.2 | Forge 48.0.0 / Minecraft 1.20.2 | 1.20.2 | `:forge-1.20.2:releaseJar` |
+| Forge 1.20.3 | Forge 49.0.1 / Minecraft 1.20.3 | 1.20.3 | `:forge-1.20.3:releaseJar` |
+| Forge 1.20.4 | Forge 49.0.3 / Minecraft 1.20.4 | 1.20.4 | `:forge-1.20.4:releaseJar` |
+| Forge 1.20.6 | Forge 50.0.0 / Minecraft 1.20.6 | 1.20.6 | `:forge-1.20.6:releaseJar` |
+| Forge 1.21-1.21.5 | Forge 51.0.33 / Minecraft 1.21 | 1.21, 1.21.1, 1.21.3-1.21.5 | `:forge-1.21-legacy:jar` |
+| Forge 1.21.6-1.21.10 | Forge 56.0.9 / Minecraft 1.21.6 | 1.21.6-1.21.10 | `:forge-1.21-modern:jar` |
+| Forge 1.21.11 | Forge 62.0.0 named API compatibility surface | 1.21.11 | `:forge-1.21.11:jar` |
+| Forge 26.1.x | Forge 62.0.0 / Minecraft 26.1 | 26.1-26.1.2 | `:forge-26.1:jar` |
+| Forge 26.2 | Forge 65.0.0 / Minecraft 26.2 | 26.2 | `:forge-26.2:jar` |
 
 Paper did not publish an exact 26.1 server/API artifact, so never advertise the Paper 26.1.x jar for
 exact 26.1. Compile shared family bridges against the oldest supported API and retain compatibility
 checks that prevent accidental use of newer methods.
 
+Forge has no 1.20.5 or 1.21.2 release. Forge 1.20-1.20.4 artifacts must be built per Minecraft release
+and renamed from official development mappings to Forge's SRG runtime mappings; publish `releaseJar`,
+never the `-dev` jar. Forge's custom-payload API changed at 1.20.2, its event bus changed at 1.21.6,
+and Minecraft's resource identifier API
+changed at 1.21.11; keep those source families separate. Forge 61.0.0 userdev currently fails source
+remapping because of an upstream `Doubles` ambiguity, so the 1.21.11 bridge compiles against the compatible
+Forge 62 named API surface while emitting Java 21 bytecode and exact Forge 61/Minecraft 1.21.11 metadata.
+Forge 1.20.6 and newer use official runtime names, so those artifacts must not be reobfuscated.
+Keep `net.minecraftforge.gradle.merge-source-sets=true`: the shared Forge source layout otherwise makes
+ForgeGradle development runs load resources and classes as separate, invalid mod roots. Forge 46-51 runs
+also need jopt-simple 5.0.4 forced so ModLauncher can resolve its expected `jopt.simple` module name.
+
 Generated metadata is part of compatibility verification:
 
 - Check `paper-plugin.yml` for the correct plugin and API version.
 - Check `fabric.mod.json` for Minecraft bounds, Java, Loader, Fabric API, and server-only environment.
+- Check Forge `mods.toml`, mixin configuration, Minecraft/Forge bounds, and Java bytecode level.
 - Inspect release jars, not only Gradle properties, after compatibility or version changes.
 
 ## Building and verification
@@ -103,6 +131,8 @@ Use the wrapper. Useful focused commands are:
 ./gradlew :core:test :velocity:test
 ./gradlew :velocity:shadowJar :paper-1.21:jar :paper-26.1:jar :paper-26.2:jar
 ./gradlew :fabric-1-21:remapJar :fabric-26-1:jar :fabric-26-2:jar
+./gradlew :forge-1.20:releaseJar :forge-1.20.1:releaseJar :forge-1.20.2:releaseJar :forge-1.20.3:releaseJar :forge-1.20.4:releaseJar :forge-1.20.6:releaseJar
+./gradlew :forge-1.21-legacy:jar :forge-1.21-modern:jar :forge-1.21.11:jar :forge-26.1:jar :forge-26.2:jar
 ```
 
 Before handing off a release-affecting change, run:
@@ -111,7 +141,7 @@ Before handing off a release-affecting change, run:
 ./gradlew check releaseArtifacts --no-daemon
 ```
 
-`releaseArtifacts` must place exactly seven deployable jars in `build/releases/<version>/`. Exclude
+`releaseArtifacts` must place exactly eighteen deployable jars in `build/releases/<version>/`. Exclude
 development and sources jars. For platform-sensitive work, also inspect generated metadata and perform
 a realistic backend/proxy startup or gameplay smoke test when feasible; compilation alone is insufficient.
 
@@ -131,17 +161,21 @@ and two authenticated clients connected to different backends. Verify at least:
 - server switches, lifecycle-notification deduplication, and the permitted switch summary;
 - direct messages/replies, group create/invite/accept/chat, ignores, and LibertyBans mute rejection;
 - item and coordinate placeholders on each changed backend family; and
-- that Paper/Fabric suppresses the original backend output without client chat-validation errors.
+- that Paper/Fabric/Forge suppresses the original backend output without client chat-validation errors.
 
 For Fabric, generate FabricProxy-Lite's config first, then use Velocity modern forwarding with the same
 secret. The previously working test topology required `hackOnlineMode = true` and
 `hackMessageChain = true`. Use forwarded Mojang UUIDs when checking persistent state. RabbitMQ should stay
 disabled for a single-proxy smoke test unless transport fan-out is the feature under test.
 
+For Forge, install Proxy Compatible Forge and configure Velocity modern forwarding with the same secret.
+The tkChat Forge bridge cancels native chat directly because SignedVelocity has no Forge backend. Its
+lifecycle-message mixin must be tested in a real dedicated-server startup, not only by compilation.
+
 ## Versions and publishing
 
-- `projectVersion` in `gradle.properties` is authoritative. Generated Velocity, Paper, and Fabric metadata
-  must all contain it.
+- `projectVersion` in `gradle.properties` is authoritative. Generated Velocity, Paper, Fabric, and Forge
+  metadata must all contain it.
 - Bump the version for runtime, configuration, compatibility, or artifact changes. Documentation-only and
   release-workflow-only changes do not require a plugin version bump.
 - `.github/workflows/publish-modrinth.yml` builds and tests the complete matrix, verifies the version, creates

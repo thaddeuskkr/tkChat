@@ -1,6 +1,6 @@
 # tkChat
 
-tkChat is a Velocity-led chat system for Paper, Purpur, and Fabric networks. It provides global and
+tkChat is a Velocity-led chat system for Paper, Purpur, Fabric, and Forge networks. It provides global and
 server-local chat, groups, direct messages, configurable formatting, LuckPerms permissions, and
 LibertyBans mute enforcement from one proxy plugin.
 
@@ -18,15 +18,16 @@ Mojang's signed-chat reporting interface.
 ## Requirements
 
 - Velocity 4.1 running Java 25 or newer
-- SignedVelocity on Velocity and every backend
+- SignedVelocity on Velocity and every Paper/Purpur or Fabric backend
 - LuckPerms and LibertyBans on Velocity; neither is required on the backends
 - MariaDB 10.6 or newer by default
 - Correct Velocity player-info forwarding for production networks
 - RabbitMQ only when chat must fan out across multiple Velocity processes
 
-Fabric backends also need Fabric API and FabricProxy-Lite. SignedVelocity synchronizes chat decisions;
-it does not forward player identities, so configure FabricProxy-Lite with the same modern-forwarding
-secret as Velocity.
+Fabric backends also need Fabric API and FabricProxy-Lite. Forge backends need Proxy Compatible Forge.
+Configure the forwarding mod with the same Velocity modern-forwarding secret. The Forge tkChat bridge
+suppresses native chat itself, so SignedVelocity is not required on Forge backends; this does not make it
+a general SignedVelocity replacement for other proxy-integrated mods.
 
 | Backend | tkChat artifact | Java | Additional requirement |
 | --- | --- | --- | --- |
@@ -36,6 +37,13 @@ secret as Velocity.
 | Fabric 1.21-1.21.11 | `tkChat-Fabric-1.21.x-<version>.jar` | 21+ | Fabric Loader 0.15.11+ and a matching Fabric API |
 | Fabric 26.1-26.1.2 | `tkChat-Fabric-26.1.x-<version>.jar` | 25+ | Fabric Loader 0.19.0+ and a matching Fabric API |
 | Fabric 26.2 | `tkChat-Fabric-26.2-<version>.jar` | 25+ | Fabric Loader 0.19.0+ and a matching Fabric API |
+| Forge 1.20-1.20.4 | `tkChat-Forge-<Minecraft version>-<version>.jar` | 17+ | Use the exact matching jar and Proxy Compatible Forge; Forge did not publish 1.20.5 |
+| Forge 1.20.6 | `tkChat-Forge-1.20.6-<version>.jar` | 21+ | Forge 50 and Proxy Compatible Forge |
+| Forge 1.21, 1.21.1, 1.21.3-1.21.5 | `tkChat-Forge-1.21-1.21.5-<version>.jar` | 21+ | Forge 51-55 and Proxy Compatible Forge; Forge did not publish 1.21.2 |
+| Forge 1.21.6-1.21.10 | `tkChat-Forge-1.21.6-1.21.10-<version>.jar` | 21+ | Forge 56-60 and Proxy Compatible Forge |
+| Forge 1.21.11 | `tkChat-Forge-1.21.11-<version>.jar` | 21+ | Forge 61 and Proxy Compatible Forge |
+| Forge 26.1-26.1.2 | `tkChat-Forge-26.1.x-<version>.jar` | 25+ | Forge 62-64 and Proxy Compatible Forge |
+| Forge 26.2 | `tkChat-Forge-26.2-<version>.jar` | 25+ | Forge 65 and Proxy Compatible Forge |
 
 Some SignedVelocity 26.x builds require Fabric Loader 0.19.3, which then becomes the effective minimum.
 
@@ -43,13 +51,15 @@ Some SignedVelocity 26.x builds require Fabric Loader 0.19.3, which then becomes
 
 1. Download the release from Modrinth or [GitHub Releases](https://github.com/thaddeuskkr/tkChat/releases).
 2. Put `tkChat-Velocity-<version>.jar` and SignedVelocity in Velocity's `plugins` directory.
-3. Put the matching tkChat backend artifact and SignedVelocity on every Paper/Purpur or Fabric backend.
+3. Put the matching tkChat backend artifact on every backend. Also install SignedVelocity on Paper/Purpur
+   and Fabric backends.
 4. On Fabric, also install Fabric API and FabricProxy-Lite and configure modern forwarding.
-5. Install LuckPerms and LibertyBans on Velocity.
-6. Start Velocity once to generate `plugins/tkchat/config.yml` and `plugins/tkchat/messages.yml`.
-7. Configure the `mariadb` section. Credentials can instead be supplied with
+5. On Forge, also install Proxy Compatible Forge and configure modern forwarding. No client mod is needed.
+6. Install LuckPerms and LibertyBans on Velocity.
+7. Start Velocity once to generate `plugins/tkchat/config.yml` and `plugins/tkchat/messages.yml`.
+8. Configure the `mariadb` section. Credentials can instead be supplied with
    `TKCHAT_MARIADB_URL`, `TKCHAT_MARIADB_USERNAME`, and `TKCHAT_MARIADB_PASSWORD`.
-8. Restart Velocity. tkChat creates its InnoDB tables, keys, and indexes automatically.
+9. Restart Velocity. tkChat creates its InnoDB tables, keys, and indexes automatically.
 
 RabbitMQ is disabled by default and is unnecessary for a single Velocity process. For multiple proxies,
 enable it, set `TKCHAT_RABBITMQ_URI` or `rabbitmq.uri`, and give every proxy a unique `instance-id`.

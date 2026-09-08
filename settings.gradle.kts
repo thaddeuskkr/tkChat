@@ -3,6 +3,7 @@ pluginManagement {
         gradlePluginPortal()
         mavenCentral()
         maven("https://maven.fabricmc.net/")
+        maven("https://maven.minecraftforge.net/")
     }
 }
 
@@ -41,4 +42,25 @@ fabricTargets.forEach { minecraftVersion ->
     include(projectName)
     project(":$projectName").projectDir = file("fabric-targets/$projectName")
     project(":$projectName").buildFileName = "../../fabric-platform/build.gradle.kts"
+}
+
+val forgeTargets = listOf(
+    "1.20",
+    "1.20.1",
+    "1.20.2",
+    "1.20.3",
+    "1.20.4",
+    "1.20.6",
+    "1.21-legacy",
+    "1.21-modern",
+    "1.21.11",
+    "26.1",
+    "26.2"
+)
+
+forgeTargets.forEach { targetFamily ->
+    val projectName = "forge-$targetFamily"
+    include(projectName)
+    project(":$projectName").projectDir = file("forge-targets/$projectName")
+    project(":$projectName").buildFileName = "../../forge-platform/build.gradle.kts"
 }

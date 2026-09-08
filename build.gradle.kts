@@ -7,6 +7,8 @@ plugins {
     java
     id("com.gradleup.shadow") version "9.5.1" apply false
     id("com.modrinth.minotaur") version "2.9.0" apply false
+    id("net.minecraftforge.gradle") version "7.0.36" apply false
+    id("net.minecraftforge.renamer") version "1.1.2" apply false
 }
 
 abstract class VerifyReleaseVersion : DefaultTask() {
@@ -57,7 +59,7 @@ subprojects {
 
 tasks.register<Sync>("releaseArtifacts") {
     group = "build"
-    description = "Builds the deployable Velocity, Paper-family, and every Fabric-version artifact."
+    description = "Builds every deployable Velocity, Paper, Fabric, and Forge artifact."
     dependsOn(":velocity:shadowJar", ":paper-1.21:jar", ":paper-26.1:jar", ":paper-26.2:jar")
     dependsOn(gradle.includedBuilds.map { it.task(":build") })
     dependsOn(
@@ -67,6 +69,11 @@ tasks.register<Sync>("releaseArtifacts") {
                 val task = if (project.name.startsWith("fabric-26-")) "jar" else "remapJar"
                 "${project.path}:$task"
             }
+    )
+    dependsOn(
+        subprojects
+            .filter { it.name.startsWith("forge-") }
+            .map { project -> "${project.path}:releaseJar" }
     )
     from(subprojects.map { it.layout.buildDirectory.dir("libs") })
     include("tkChat-*-${project.version}.jar")
@@ -83,7 +90,7 @@ tasks.register<VerifyReleaseVersion>("verifyReleaseVersion") {
 
 tasks.register("publishModrinth") {
     group = "publishing"
-    description = "Publishes every Velocity, Paper, and Fabric release jar to Modrinth."
+    description = "Publishes every Velocity, Paper, Fabric, and Forge release jar to Modrinth."
     dependsOn("verifyReleaseVersion")
     dependsOn(
         subprojects
@@ -91,6 +98,7 @@ tasks.register("publishModrinth") {
                 project.name == "velocity"
                         || project.name.startsWith("paper-")
                         || project.name.startsWith("fabric-")
+                        || project.name.startsWith("forge-")
             }
             .map { project -> "${project.path}:modrinth" }
     )
