@@ -60,7 +60,8 @@ subprojects {
 tasks.register<Sync>("releaseArtifacts") {
     group = "build"
     description = "Builds every deployable Velocity, Paper, Fabric, and Forge artifact."
-    dependsOn(":velocity:shadowJar", ":paper-1.21:jar", ":paper-26.1:jar", ":paper-26.2:jar")
+    dependsOn(":velocity:shadowJar")
+    dependsOn(subprojects.filter { it.name.startsWith("paper-") }.map { "${it.path}:jar" })
     dependsOn(gradle.includedBuilds.map { it.task(":build") })
     dependsOn(
         subprojects

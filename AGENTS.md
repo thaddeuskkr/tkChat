@@ -85,9 +85,11 @@ and the 1.20.6/1.21 targets for Java 21.
 | Paper 1.21.x | oldest Paper 1.21 API | 1.21-1.21.11 | `:paper-1.21:jar` |
 | Paper 26.1.x | Paper 26.1.1 | 26.1.1-26.1.2 | `:paper-26.1:jar` |
 | Paper 26.2 | Paper 26.2 | 26.2 | `:paper-26.2:jar` |
+| Paper 26.3 | Paper 26.3 build 3 alpha | 26.3 | `:paper-26.3:jar` |
 | Fabric 1.21.x | Minecraft 1.21 family source set | 1.21-1.21.11 | `:fabric-1-21:remapJar` |
 | Fabric 26.1.x | Minecraft 26.1 modern source set | 26.1-26.1.2 | `:fabric-26-1:jar` |
 | Fabric 26.2 | Minecraft 26.2 modern source set | 26.2 | `:fabric-26-2:jar` |
+| Fabric 26.3 | Minecraft 26.3 modern source set | 26.3 | `:fabric-26-3:jar` |
 | Forge 1.20 | Forge 46.0.14 / Minecraft 1.20 | 1.20 | `:forge-1.20:releaseJar` |
 | Forge 1.20.1 | Forge 47.0.0 / Minecraft 1.20.1 | 1.20.1 | `:forge-1.20.1:releaseJar` |
 | Forge 1.20.2 | Forge 48.0.0 / Minecraft 1.20.2 | 1.20.2 | `:forge-1.20.2:releaseJar` |
@@ -99,6 +101,11 @@ and the 1.20.6/1.21 targets for Java 21.
 | Forge 1.21.11 | Forge 62.0.0 named API compatibility surface | 1.21.11 | `:forge-1.21.11:jar` |
 | Forge 26.1.x | Forge 62.0.0 / Minecraft 26.1 | 26.1-26.1.2 | `:forge-26.1:jar` |
 | Forge 26.2 | Forge 65.0.0 / Minecraft 26.2 | 26.2 | `:forge-26.2:jar` |
+| Forge 26.3 | Forge 66.0.0 / Minecraft 26.3 | 26.3 | `:forge-26.3:jar` |
+
+Minecraft 26.3 connections require Velocity 4.2.0 or newer. The plugin still compiles against the
+Velocity 4.1 API for compatibility with older networks. Fabric 26.3 requires Loader 0.19.5+ and
+Fabric API 0.161.0+26.3 or newer for 26.3; keep the earlier Fabric targets' minimums unchanged.
 
 Paper did not publish an exact 26.1 server/API artifact, so never advertise the Paper 26.1.x jar for
 exact 26.1. Compile shared family bridges against the oldest supported API and retain compatibility
@@ -129,10 +136,10 @@ Use the wrapper. Useful focused commands are:
 
 ```bash
 ./gradlew :core:test :velocity:test
-./gradlew :velocity:shadowJar :paper-1.21:jar :paper-26.1:jar :paper-26.2:jar
-./gradlew :fabric-1-21:remapJar :fabric-26-1:jar :fabric-26-2:jar
+./gradlew :velocity:shadowJar :paper-1.21:jar :paper-26.1:jar :paper-26.2:jar :paper-26.3:jar
+./gradlew :fabric-1-21:remapJar :fabric-26-1:jar :fabric-26-2:jar :fabric-26-3:jar
 ./gradlew :forge-1.20:releaseJar :forge-1.20.1:releaseJar :forge-1.20.2:releaseJar :forge-1.20.3:releaseJar :forge-1.20.4:releaseJar :forge-1.20.6:releaseJar
-./gradlew :forge-1.21-legacy:jar :forge-1.21-modern:jar :forge-1.21.11:jar :forge-26.1:jar :forge-26.2:jar
+./gradlew :forge-1.21-legacy:jar :forge-1.21-modern:jar :forge-1.21.11:jar :forge-26.1:jar :forge-26.2:jar :forge-26.3:jar
 ```
 
 Before handing off a release-affecting change, run:
@@ -141,7 +148,7 @@ Before handing off a release-affecting change, run:
 ./gradlew check releaseArtifacts --no-daemon
 ```
 
-`releaseArtifacts` must place exactly eighteen deployable jars in `build/releases/<version>/`. Exclude
+`releaseArtifacts` must place exactly twenty-one deployable jars in `build/releases/<version>/`. Exclude
 development and sources jars. For platform-sensitive work, also inspect generated metadata and perform
 a realistic backend/proxy startup or gameplay smoke test when feasible; compilation alone is insufficient.
 

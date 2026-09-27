@@ -17,7 +17,7 @@ Mojang's signed-chat reporting interface.
 
 ## Requirements
 
-- Velocity 4.1 running Java 25 or newer
+- Velocity 4.1 running Java 25 or newer; Minecraft 26.3 requires Velocity 4.2.0 or newer
 - SignedVelocity on Velocity and every Paper/Purpur or Fabric backend
 - LuckPerms and LibertyBans on Velocity; neither is required on the backends
 - MariaDB 10.6 or newer by default
@@ -34,9 +34,11 @@ a general SignedVelocity replacement for other proxy-integrated mods.
 | Paper/Purpur 1.21-1.21.11 | `tkChat-Paper-1.21.x-<version>.jar` | 21+ | Paper-compatible server |
 | Paper/Purpur 26.1.1-26.1.2 | `tkChat-Paper-26.1.x-<version>.jar` | 25+ | There was no upstream Paper 26.1 build |
 | Paper/Purpur 26.2 | `tkChat-Paper-26.2-<version>.jar` | 25+ | Paper-compatible server |
+| Paper/Purpur 26.3 | `tkChat-Paper-26.3-<version>.jar` | 25+ | Paper-compatible server; upstream Paper builds are currently alpha |
 | Fabric 1.21-1.21.11 | `tkChat-Fabric-1.21.x-<version>.jar` | 21+ | Fabric Loader 0.15.11+ and a matching Fabric API |
 | Fabric 26.1-26.1.2 | `tkChat-Fabric-26.1.x-<version>.jar` | 25+ | Fabric Loader 0.19.0+ and a matching Fabric API |
 | Fabric 26.2 | `tkChat-Fabric-26.2-<version>.jar` | 25+ | Fabric Loader 0.19.0+ and a matching Fabric API |
+| Fabric 26.3 | `tkChat-Fabric-26.3-<version>.jar` | 25+ | Fabric Loader 0.19.5+ and Fabric API 0.161.0+26.3 or newer for 26.3 |
 | Forge 1.20-1.20.4 | `tkChat-Forge-<Minecraft version>-<version>.jar` | 17+ | Use the exact matching jar and Proxy Compatible Forge; Forge did not publish 1.20.5 |
 | Forge 1.20.6 | `tkChat-Forge-1.20.6-<version>.jar` | 21+ | Forge 50 and Proxy Compatible Forge |
 | Forge 1.21, 1.21.1, 1.21.3-1.21.5 | `tkChat-Forge-1.21-1.21.5-<version>.jar` | 21+ | Forge 51-55 and Proxy Compatible Forge; Forge did not publish 1.21.2 |
@@ -44,8 +46,13 @@ a general SignedVelocity replacement for other proxy-integrated mods.
 | Forge 1.21.11 | `tkChat-Forge-1.21.11-<version>.jar` | 21+ | Forge 61 and Proxy Compatible Forge |
 | Forge 26.1-26.1.2 | `tkChat-Forge-26.1.x-<version>.jar` | 25+ | Forge 62-64 and Proxy Compatible Forge |
 | Forge 26.2 | `tkChat-Forge-26.2-<version>.jar` | 25+ | Forge 65 and Proxy Compatible Forge |
+| Forge 26.3 | `tkChat-Forge-26.3-<version>.jar` | 25+ | Forge 66 and Proxy Compatible Forge |
 
 Some SignedVelocity 26.x builds require Fabric Loader 0.19.3, which then becomes the effective minimum.
+
+Forge 26.3 startup has been checked with Proxy Compatible Forge 1.3.1. Its
+[upstream support list](https://github.com/adde0109/Proxy-Compatible-Forge#supported-versionsplatforms)
+currently ends at 26.2; authenticated forwarding on 26.3 has not yet been verified end to end.
 
 ## Installation
 

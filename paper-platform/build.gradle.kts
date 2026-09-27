@@ -36,6 +36,13 @@ val target = when (project.name) {
         javaVersion = 25,
         gameVersions = listOf("26.2")
     )
+    "paper-26.3" -> PaperTarget(
+        versionLabel = "26.3",
+        apiDependency = "26.3.build.3-alpha",
+        minimumApiVersion = "26.3",
+        javaVersion = 25,
+        gameVersions = listOf("26.3")
+    )
     else -> error("Unsupported Paper target project: ${project.name}")
 }
 

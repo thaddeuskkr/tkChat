@@ -26,7 +26,7 @@ rootProject.name = "tkChat"
 
 include("core", "velocity")
 
-val paperTargets = listOf("1.21", "26.1", "26.2")
+val paperTargets = listOf("1.21", "26.1", "26.2", "26.3")
 
 paperTargets.forEach { targetFamily ->
     val projectName = "paper-$targetFamily"
@@ -35,7 +35,7 @@ paperTargets.forEach { targetFamily ->
     project(":$projectName").buildFileName = "../../paper-platform/build.gradle.kts"
 }
 
-val fabricTargets = listOf("1.21", "26.1", "26.2")
+val fabricTargets = listOf("1.21", "26.1", "26.2", "26.3")
 
 fabricTargets.forEach { minecraftVersion ->
     val projectName = "fabric-${minecraftVersion.replace('.', '-')}"
@@ -55,7 +55,8 @@ val forgeTargets = listOf(
     "1.21-modern",
     "1.21.11",
     "26.1",
-    "26.2"
+    "26.2",
+    "26.3"
 )
 
 forgeTargets.forEach { targetFamily ->

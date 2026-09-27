@@ -9,7 +9,8 @@ plugins {
 val targets = mapOf(
     "fabric-1-21" to ("1.21" to "0.102.0+1.21"),
     "fabric-26-1" to ("26.1" to "0.145.1+26.1"),
-    "fabric-26-2" to ("26.2" to "0.155.2+26.2")
+    "fabric-26-2" to ("26.2" to "0.155.2+26.2"),
+    "fabric-26-3" to ("26.3" to "0.161.0+26.3")
 )
 val (minecraftVersion, fabricApiVersion) = requireNotNull(targets[project.name]) {
     "No Fabric target is configured for ${project.name}"
@@ -34,7 +35,11 @@ val minecraftDependency = when (minecraftVersion) {
 }
 val javaVersion = if (minecraftVersion.startsWith("26.")) 25 else 21
 val modernMinecraft = minecraftVersion.startsWith("26.")
-val fabricLoaderVersion = if (minecraftVersion == "1.21") "0.15.11" else "0.19.0"
+val fabricLoaderVersion = when (minecraftVersion) {
+    "1.21" -> "0.15.11"
+    "26.3" -> "0.19.5"
+    else -> "0.19.0"
+}
 val artifactVersion = project.version.toString()
 
 pluginManager.apply(if (modernMinecraft) "net.fabricmc.fabric-loom" else "fabric-loom")

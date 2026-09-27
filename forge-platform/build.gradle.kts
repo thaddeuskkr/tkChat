@@ -156,6 +156,17 @@ val targets = mapOf(
         javaVersion = 25,
         eventSources = "forge-platform/src/modern_events/java",
         minecraftSources = "forge-platform/src/identifier/java"
+    ),
+    "forge-26.3" to ForgeTarget(
+        compileMinecraftVersion = "26.3",
+        compileForgeVersion = "66.0.0",
+        versionLabel = "26.3",
+        minecraftVersionRange = "[26.3,26.4)",
+        forgeVersionRange = "[66,67)",
+        supportedMinecraftVersions = listOf("26.3"),
+        javaVersion = 25,
+        eventSources = "forge-platform/src/modern_events/java",
+        minecraftSources = "forge-platform/src/identifier/java"
     )
 )
 

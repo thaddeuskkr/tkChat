@@ -170,8 +170,8 @@ jobs:
 
           release_directory="build/releases/$RELEASE_VERSION"
           mapfile -t artifacts < <(find "$release_directory" -maxdepth 1 -type f -name '*.jar' | sort)
-          if [[ "${#artifacts[@]}" -ne 18 ]]; then
-            echo "Expected 18 release jars, found ${#artifacts[@]}." >&2
+          if [[ "${#artifacts[@]}" -ne 21 ]]; then
+            echo "Expected 21 release jars, found ${#artifacts[@]}." >&2
             exit 1
           fi
 
