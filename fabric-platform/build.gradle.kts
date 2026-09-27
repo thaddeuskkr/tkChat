@@ -53,6 +53,10 @@ sourceSets {
         ))
         resources.setSrcDirs(listOf(rootProject.file("fabric-platform/src/main/resources")))
     }
+    test {
+        java.setSrcDirs(listOf(rootProject.file("fabric-platform/src/test/java")))
+        resources.setSrcDirs(listOf(rootProject.file("fabric-platform/src/test/resources")))
+    }
 }
 
 dependencies {
@@ -63,11 +67,27 @@ dependencies {
     val modConfiguration = if (modernMinecraft) "implementation" else "modImplementation"
     add(modConfiguration, "net.fabricmc:fabric-loader:$fabricLoaderVersion")
     add(modConfiguration, "net.fabricmc.fabric-api:fabric-api:$fabricApiVersion")
+    testImplementation(platform("org.junit:junit-bom:6.0.2"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.mockito:mockito-core:5.24.0")
+    testRuntimeOnly("net.fabricmc:fabric-loader-junit:$fabricLoaderVersion")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 java.toolchain.languageVersion.set(JavaLanguageVersion.of(javaVersion))
 
+val prepareTestRuntime = tasks.register<Copy>("prepareTestRuntime") {
+    from(rootProject.file("fabric-platform/src/test/config"))
+    into(layout.buildDirectory.dir("test-run/config"))
+}
+
 tasks {
+    test {
+        dependsOn(prepareTestRuntime)
+        include("**/*Test.class")
+        workingDir(layout.buildDirectory.dir("test-run"))
+        systemProperty("fabric.side", "server")
+    }
     withType<JavaCompile>().configureEach {
         options.release.set(javaVersion)
     }

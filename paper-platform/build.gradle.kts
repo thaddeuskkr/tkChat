@@ -44,10 +44,18 @@ sourceSets {
         java.setSrcDirs(listOf(rootProject.file("paper-platform/src/main/java")))
         resources.setSrcDirs(listOf(rootProject.file("paper-platform/src/main/resources")))
     }
+    test {
+        java.setSrcDirs(listOf(rootProject.file("paper-platform/src/test/java")))
+    }
 }
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:${target.apiDependency}")
+    testImplementation("io.papermc.paper:paper-api:${target.apiDependency}")
+    testImplementation(platform("org.junit:junit-bom:6.0.2"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.mockito:mockito-core:5.24.0")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
 val paper121ApiVersions = listOf(

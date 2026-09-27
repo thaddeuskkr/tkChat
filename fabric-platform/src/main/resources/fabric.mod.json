@@ -7,6 +7,9 @@
   "authors": ["tkkr"],
   "license": "MIT",
   "environment": "server",
+  "mixins": [
+    "tkchat-fabric.mixins.json"
+  ],
   "entrypoints": {
     "server": [
       "dev.tkkr.tkchat.fabric.TkChatFabricMod"
