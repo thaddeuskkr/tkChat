@@ -7,6 +7,7 @@ import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
 import com.velocitypowered.api.plugin.Dependency;
 import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.plugin.PluginDescription;
+import com.velocitypowered.api.plugin.PluginContainer;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
 import com.velocitypowered.api.proxy.ProxyServer;
 import dev.tkkr.tkchat.core.service.ChannelRegistry;
@@ -15,6 +16,7 @@ import dev.tkkr.tkchat.core.service.InMemorySocialRepository;
 import dev.tkkr.tkchat.core.service.LocalMessageTransport;
 import dev.tkkr.tkchat.core.service.MessageTransport;
 import dev.tkkr.tkchat.core.service.SocialRepository;
+import dev.tkkr.tkchat.placeholder.MiniPlaceholderResolver;
 import dev.tkkr.tkchat.velocity.command.CommandRegistrar;
 import dev.tkkr.tkchat.velocity.config.AppConfig;
 import dev.tkkr.tkchat.velocity.config.ConfigLoader;
@@ -26,6 +28,7 @@ import dev.tkkr.tkchat.velocity.listener.PlayerLifecycleListener;
 import dev.tkkr.tkchat.velocity.listener.VanillaCommandBypassListener;
 import dev.tkkr.tkchat.velocity.service.VelocityChatService;
 import dev.tkkr.tkchat.velocity.service.CoordinateService;
+import dev.tkkr.tkchat.velocity.service.ExternalPlaceholderService;
 import dev.tkkr.tkchat.velocity.service.ItemLinkService;
 import dev.tkkr.tkchat.velocity.service.PlayerFormattingService;
 import dev.tkkr.tkchat.velocity.service.ResponseService;
@@ -56,7 +59,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
         dependencies = {
                 @Dependency(id = "luckperms"),
                 @Dependency(id = "libertybans"),
-                @Dependency(id = "signedvelocity", optional = true)
+                @Dependency(id = "signedvelocity", optional = true),
+                @Dependency(id = "miniplaceholders", optional = true)
         }
 )
 public final class TkChatPlugin {
@@ -158,6 +162,7 @@ public final class TkChatPlugin {
     private MessageTransport transport;
     private ItemLinkService itemLinks;
     private CoordinateService coordinates;
+    private ExternalPlaceholderService placeholders;
     private ChannelRegistry channels;
     private VelocityAccessController access;
     private PlayerStateService states;
@@ -215,13 +220,15 @@ public final class TkChatPlugin {
             ConversationTracker conversations = new ConversationTracker();
             itemLinks = new ItemLinkService(proxy, config.itemLinks);
             coordinates = new CoordinateService(proxy, config.coordinates);
+            placeholders = new ExternalPlaceholderService(config.externalPlaceholders,
+                    delivery::placeholderTemplates, loadMiniPlaceholders(), executor);
             chat = new VelocityChatService(
-                    proxy, router, transport, conversations, itemLinks, coordinates, formatting,
+                    proxy, router, transport, conversations, itemLinks, coordinates, placeholders, formatting,
                     responses,
                     config.chat.maxPendingMessagesPerSender,
                     java.time.Duration.ofMillis(config.chat.maxMessageAgeMillis));
             networkMessages = new NetworkMessageService(
-                    transport, itemLinks, coordinates, formatting);
+                    transport, itemLinks, coordinates, placeholders, formatting);
 
             commandRegistrar = new CommandRegistrar(this, proxy, version);
             commandRegistrar.register(
@@ -230,6 +237,7 @@ public final class TkChatPlugin {
 
             registerRuntimeListener(itemLinks);
             registerRuntimeListener(coordinates);
+            registerRuntimeListener(placeholders);
             registerRuntimeListener(new ChatListener(chat, states, responses));
             PlayerLifecycleListener lifecycle = new PlayerLifecycleListener(
                     this, proxy, logger, states, conversations, spies, chat,
@@ -252,6 +260,19 @@ public final class TkChatPlugin {
     private void registerRuntimeListener(Object listener) {
         registeredRuntimeListeners.add(listener);
         proxy.getEventManager().register(this, listener);
+    }
+
+    private MiniPlaceholderResolver loadMiniPlaceholders() {
+        Object plugin = proxy.getPluginManager().getPlugin("miniplaceholders")
+                .flatMap(PluginContainer::getInstance).orElse(null);
+        if (plugin != null) {
+            try {
+                return new MiniPlaceholderResolver(plugin.getClass().getClassLoader());
+            } catch (ReflectiveOperationException | LinkageError unavailable) {
+                logger.warn("tkChat could not load the MiniPlaceholders API", unavailable);
+            }
+        }
+        return null;
     }
 
     private CompletionStage<ConfigReloadResult> reloadConfig() {
@@ -278,6 +299,7 @@ public final class TkChatPlugin {
             access.reconfigure(config.libertyBans.failClosed);
             itemLinks.reconfigure(config.itemLinks);
             coordinates.reconfigure(config.coordinates);
+            placeholders.reconfigure(config.externalPlaceholders);
             delivery.reconfigure(
                     replacementChannels, config.formats, config.notifications, config.mentions,
                     config.itemLinks, config.coordinates, config.chat.clearLines,
@@ -392,6 +414,10 @@ public final class TkChatPlugin {
                 logger.warn("Could not close the tkChat coordinate bridge", error);
             }
             coordinates = null;
+        }
+        if (placeholders != null) {
+            placeholders.close();
+            placeholders = null;
         }
         if (repository != null) {
             try {

@@ -44,6 +44,11 @@ coordinates:
   format: '<color:#8caaee>[<x>, <y>, <z>]</color>'
   response-timeout-millis: 1500
 
+external-placeholders:
+  enabled: true
+  # An unavailable provider or a late response leaves the original placeholder visible.
+  response-timeout-millis: 350
+
 mariadb:
   enabled: true
   fallback-to-memory: false

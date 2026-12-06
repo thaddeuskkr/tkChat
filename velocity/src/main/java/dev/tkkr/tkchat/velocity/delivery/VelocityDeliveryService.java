@@ -29,8 +29,10 @@ import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -40,7 +42,8 @@ import java.util.regex.Pattern;
 public final class VelocityDeliveryService {
     private static final Pattern URL = Pattern.compile("(?i)\\b(?:https?://|www\\.)[^\\s<>]+");
 
-    private record PreparedMessage(Component content, Component prefix, Component suffix) {
+    private record PreparedMessage(Component content, Component prefix, Component suffix,
+                                   MessagePlaceholders placeholders) {
     }
 
     private final ProxyServer proxy;
@@ -277,6 +280,19 @@ public final class VelocityDeliveryService {
         return renderTemplate(template, message, viewer, prepared, rendered);
     }
 
+    public List<String> placeholderTemplates(ApprovedMessage message) {
+        AppConfig.Formats current = formats;
+        List<String> templates = new ArrayList<>(3);
+        templates.add(selectTemplate(message, message.senderId(), channels, current));
+        if (message.routeKind() == RouteKind.DIRECT) {
+            templates.add(current.directIncoming);
+        }
+        if (message.routeKind() != RouteKind.BROADCAST) {
+            templates.add(current.socialSpy);
+        }
+        return templates;
+    }
+
     static String selectTemplate(
             ApprovedMessage message,
             UUID viewerId,
@@ -319,13 +335,15 @@ public final class VelocityDeliveryService {
     }
 
     private PreparedMessage prepare(ApprovedMessage message) {
+        MessagePlaceholders placeholders = new MessagePlaceholders(message.resolvedPlaceholders());
         Component content = playerFormatting.render(message.content(), message.formatting());
         content = linkItems(content, message.itemLink());
         content = linkCoordinates(
                 content, message.findCoordinates().orElse(null), message.senderServerId());
         content = linkify(content);
+        content = placeholders.replaceInPlayerChat(content);
         return new PreparedMessage(
-                content, trustedMeta(message.senderPrefix()), trustedMeta(message.senderSuffix()));
+                content, trustedMeta(message.senderPrefix()), trustedMeta(message.senderSuffix()), placeholders);
     }
 
     private Component renderTemplate(
@@ -353,7 +371,7 @@ public final class VelocityDeliveryService {
             Component content,
             PreparedMessage prepared
     ) {
-        TagResolver placeholders = TagResolver.builder()
+        TagResolver.Builder placeholders = TagResolver.builder()
                 .resolver(Placeholder.component("prefix", prepared.prefix()))
                 .resolver(Placeholder.unparsed("name", message.senderName()))
                 .resolver(Placeholder.unparsed("user", message.senderName()))
@@ -363,10 +381,10 @@ public final class VelocityDeliveryService {
                 .resolver(Placeholder.unparsed("server", message.senderServerId()))
                 .resolver(Placeholder.unparsed("old_server", message.routeId()))
                 .resolver(Placeholder.unparsed("new_server", message.routeDisplayName()))
-                .resolver(Placeholder.component("message", content))
-                .build();
+                .resolver(Placeholder.component("message", content));
         try {
-            return miniMessage.deserialize(template, placeholders);
+            String resolved = prepared.placeholders().insertInTemplate(template, placeholders);
+            return miniMessage.deserialize(resolved, placeholders.build());
         } catch (RuntimeException malformedTemplate) {
             if (isLifecycleMessage(message)) {
                 return Component.text(message.content(), NamedTextColor.YELLOW);

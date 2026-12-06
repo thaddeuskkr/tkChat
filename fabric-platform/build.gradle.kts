@@ -40,6 +40,12 @@ val fabricLoaderVersion = when (minecraftVersion) {
     "26.3" -> "0.19.5"
     else -> "0.19.0"
 }
+val textPlaceholderApiVersion = when (minecraftVersion) {
+    "1.21" -> "U5bhVym2" // 2.4.2+1.21
+    "26.1" -> "b3IPAHgB" // 3.0.0+26.1
+    "26.2" -> "NDqH16LT" // 3.1.0-beta.1+26.2
+    else -> "lXytLqWj" // 3.2.0+26.3
+}
 val artifactVersion = project.version.toString()
 
 pluginManager.apply(if (modernMinecraft) "net.fabricmc.fabric-loom" else "fabric-loom")
@@ -54,7 +60,9 @@ sourceSets {
         }
         java.setSrcDirs(listOf(
             rootProject.file("fabric-platform/src/main/java"),
-            rootProject.file(bridgeSources)
+            rootProject.file(bridgeSources),
+            rootProject.file("placeholder-bridge/src/main/java"),
+            rootProject.file("placeholder-bridge/src/adventure/java")
         ))
         resources.setSrcDirs(listOf(rootProject.file("fabric-platform/src/main/resources")))
     }
@@ -72,6 +80,10 @@ dependencies {
     val modConfiguration = if (modernMinecraft) "implementation" else "modImplementation"
     add(modConfiguration, "net.fabricmc:fabric-loader:$fabricLoaderVersion")
     add(modConfiguration, "net.fabricmc.fabric-api:fabric-api:$fabricApiVersion")
+    add(if (modernMinecraft) "compileOnly" else "modCompileOnly",
+        "maven.modrinth:placeholder-api:$textPlaceholderApiVersion")
+    compileOnly("net.kyori:adventure-text-minimessage:4.19.0")
+    compileOnly("net.kyori:adventure-text-serializer-gson:4.19.0")
     testImplementation(platform("org.junit:junit-bom:6.0.2"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testImplementation("org.mockito:mockito-core:5.24.0")
@@ -139,5 +151,9 @@ modrinth {
         required.project("fabric-api")
         required.project("fabricproxy-lite")
         required.project("signedvelocity")
+        optional.project("placeholder-api")
+        if (minecraftVersion != "26.3") {
+            optional.project("miniplaceholders")
+        }
     }
 }

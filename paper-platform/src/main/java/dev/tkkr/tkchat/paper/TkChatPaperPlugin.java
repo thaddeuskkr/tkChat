@@ -1,5 +1,6 @@
 package dev.tkkr.tkchat.paper;
 
+import dev.tkkr.tkchat.placeholder.PlaceholderProtocol;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.entity.Player;
@@ -21,16 +22,17 @@ import java.util.UUID;
 public final class TkChatPaperPlugin extends JavaPlugin implements Listener, PluginMessageListener {
     private static final String ITEM_CHANNEL = "tkchat:item";
     private static final String COORDINATE_CHANNEL = "tkchat:coords";
+    private PaperPlaceholders placeholders;
 
     @Override
     public void onEnable() {
-        saveDefaultConfig();
         getServer().getPluginManager().registerEvents(this, this);
         getServer().getMessenger().registerIncomingPluginChannel(this, ITEM_CHANNEL, this);
         getServer().getMessenger().registerOutgoingPluginChannel(this, ITEM_CHANNEL);
         getServer().getMessenger().registerIncomingPluginChannel(
                 this, COORDINATE_CHANNEL, this);
         getServer().getMessenger().registerOutgoingPluginChannel(this, COORDINATE_CHANNEL);
+        placeholders = new PaperPlaceholders(getServer().getPluginManager(), getSLF4JLogger());
         if (getServer().getPluginManager().getPlugin("SignedVelocity") == null) {
             getSLF4JLogger().warn("SignedVelocity is not installed. Proxy-side cancellation may race backend chat.");
         }
@@ -47,6 +49,11 @@ public final class TkChatPaperPlugin extends JavaPlugin implements Listener, Plu
             return;
         }
         try {
+            if (channel.equals(COORDINATE_CHANNEL) && PlaceholderProtocol.matches(data)) {
+                byte[] response = PlaceholderProtocol.resolve(data, token -> placeholders.resolve(player, token));
+                player.sendPluginMessage(this, COORDINATE_CHANNEL, response);
+                return;
+            }
             UUID requestId = requestId(data);
             if (channel.equals(COORDINATE_CHANNEL)) {
                 sendCoordinates(player, requestId);

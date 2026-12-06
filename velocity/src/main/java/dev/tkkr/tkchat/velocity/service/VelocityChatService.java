@@ -2,6 +2,7 @@ package dev.tkkr.tkchat.velocity.service;
 
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
+import com.velocitypowered.api.proxy.ServerConnection;
 import dev.tkkr.tkchat.core.model.DenialReason;
 import dev.tkkr.tkchat.core.model.RouteDecision;
 import dev.tkkr.tkchat.core.model.SenderContext;
@@ -18,7 +19,7 @@ import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
-import java.util.function.Supplier;
+import java.util.function.Function;
 
 public final class VelocityChatService {
     private final ProxyServer proxy;
@@ -27,6 +28,7 @@ public final class VelocityChatService {
     private final ConversationTracker conversations;
     private final ItemLinkService itemLinks;
     private final CoordinateService coordinates;
+    private final ExternalPlaceholderService placeholders;
     private final PlayerFormattingService formatting;
     private final ResponseService responses;
     private final PerSenderTaskQueue outbound;
@@ -38,6 +40,7 @@ public final class VelocityChatService {
             ConversationTracker conversations,
             ItemLinkService itemLinks,
             CoordinateService coordinates,
+            ExternalPlaceholderService placeholders,
             PlayerFormattingService formatting,
             ResponseService responses,
             int maxPendingMessagesPerSender,
@@ -49,6 +52,7 @@ public final class VelocityChatService {
         this.conversations = conversations;
         this.itemLinks = itemLinks;
         this.coordinates = coordinates;
+        this.placeholders = placeholders;
         this.formatting = formatting;
         this.responses = responses;
         this.outbound = new PerSenderTaskQueue(
@@ -65,7 +69,7 @@ public final class VelocityChatService {
     }
 
     public CompletionStage<Void> channel(Player sender, String channelId, String content) {
-        return send(sender, () -> router.routeChannel(context(sender), channelId, content));
+        return send(sender, context -> router.routeChannel(context, channelId, content), false);
     }
 
     public CompletionStage<RouteDecision> interceptChannel(
@@ -73,20 +77,21 @@ public final class VelocityChatService {
             String channelId,
             String content
     ) {
-        return intercept(sender, () -> router.routeChannel(context(sender), channelId, content));
+        return intercept(sender, context -> router.routeChannel(context, channelId, content));
     }
 
     public CompletionStage<Void> direct(Player sender, Player recipient, String content) {
         UUID senderId = sender.getUniqueId();
         UUID recipientId = recipient.getUniqueId();
+        ServerConnection origin = sender.getCurrentServer().orElse(null);
         conversations.recordOutgoing(senderId, recipientId);
         return handleQueueFailure(sender, outbound.submit(senderId, () -> router.routeDirect(
-                        context(sender), recipientId, recipient.getUsername(), content)
+                        context(sender, origin), recipientId, recipient.getUsername(), content)
                 .thenCompose(decision -> {
                     if (decision instanceof RouteDecision.Approved) {
                         conversations.recordIncoming(recipientId, senderId);
                     }
-                    return publishOrExplain(sender, decision);
+                    return publishOrExplain(sender, origin, decision, false);
                 })));
     }
 
@@ -105,40 +110,42 @@ public final class VelocityChatService {
     }
 
     public CompletionStage<Void> group(Player sender, String content) {
-        return send(sender, () -> router.routeGroup(context(sender), content));
+        return send(sender, context -> router.routeGroup(context, content), false);
     }
 
     public CompletionStage<RouteDecision> interceptGroup(Player sender, String content) {
-        return intercept(sender, () -> router.routeGroup(context(sender), content));
+        return intercept(sender, context -> router.routeGroup(context, content));
     }
 
     public CompletionStage<Void> action(Player sender, String channelId, String content) {
-        Supplier<? extends CompletionStage<RouteDecision>> route =
+        Function<SenderContext, CompletionStage<RouteDecision>> route =
                 GroupChannels.groupId(channelId).isPresent()
-                        ? () -> router.routeGroup(context(sender), content)
-                        : () -> router.routeChannel(context(sender), channelId, content);
-        return handleQueueFailure(sender, outbound.submit(sender.getUniqueId(),
-                () -> route.get().thenCompose(decision -> publishOrExplain(
-                        sender, decision, true))));
+                        ? context -> router.routeGroup(context, content)
+                        : context -> router.routeChannel(context, channelId, content);
+        return send(sender, route, true);
     }
 
     private CompletionStage<Void> send(
             Player sender,
-            Supplier<? extends CompletionStage<RouteDecision>> route
+            Function<SenderContext, CompletionStage<RouteDecision>> route,
+            boolean action
     ) {
+        ServerConnection origin = sender.getCurrentServer().orElse(null);
         return handleQueueFailure(sender, outbound.submit(sender.getUniqueId(),
-                () -> route.get().thenCompose(decision -> publishOrExplain(sender, decision))));
+                () -> route.apply(context(sender, origin))
+                        .thenCompose(decision -> publishOrExplain(sender, origin, decision, action))));
     }
 
     private CompletionStage<RouteDecision> intercept(
             Player sender,
-            Supplier<? extends CompletionStage<RouteDecision>> route
+            Function<SenderContext, CompletionStage<RouteDecision>> route
     ) {
-        return outbound.submit(sender.getUniqueId(), () -> route.get().thenCompose(decision -> {
+        ServerConnection origin = sender.getCurrentServer().orElse(null);
+        return outbound.submit(sender.getUniqueId(), () -> route.apply(context(sender, origin)).thenCompose(decision -> {
             if (decision instanceof RouteDecision.Denied) {
                 return CompletableFuture.completedFuture(decision);
             }
-            return publishOrExplain(sender, decision).thenApply(ignored -> decision);
+            return publishOrExplain(sender, origin, decision, false).thenApply(ignored -> decision);
         })).exceptionally(error -> {
             PerSenderTaskQueue.QueueRejectedException rejected = queueRejection(error);
             if (rejected == null) {
@@ -152,12 +159,9 @@ public final class VelocityChatService {
         });
     }
 
-    public CompletionStage<Void> publishOrExplain(Player sender, RouteDecision decision) {
-        return publishOrExplain(sender, decision, false);
-    }
-
     private CompletionStage<Void> publishOrExplain(
             Player sender,
+            ServerConnection origin,
             RouteDecision decision,
             boolean action
     ) {
@@ -172,6 +176,7 @@ public final class VelocityChatService {
         }
         return itemLinks.enrich(sender, prepared)
                 .thenCompose(message -> coordinates.enrich(sender, message))
+                .thenCompose(message -> placeholders.enrich(sender, origin, message))
                 .thenCompose(transport::publish)
                 .exceptionally(failure -> {
                     Throwable cause = failure instanceof CompletionException && failure.getCause() != null
@@ -187,10 +192,8 @@ public final class VelocityChatService {
                 });
     }
 
-    public SenderContext context(Player player) {
-        String serverId = player.getCurrentServer()
-                .map(connection -> connection.getServerInfo().getName())
-                .orElse("unknown");
+    private static SenderContext context(Player player, ServerConnection origin) {
+        String serverId = origin == null ? "unknown" : origin.getServerInfo().getName();
         return new SenderContext(player.getUniqueId(), player.getUsername(), serverId,
                 player.getRemoteAddress().getAddress(), Map.of(),
                 player.hasPermission(Permissions.BYPASS_RATE_LIMIT));

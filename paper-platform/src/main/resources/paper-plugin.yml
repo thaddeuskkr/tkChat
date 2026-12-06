@@ -6,6 +6,14 @@ api-version: '${apiVersion}'
 authors: [tkkr]
 dependencies:
   server:
+    PlaceholderAPI:
+      load: BEFORE
+      required: false
+      join-classpath: true
+    MiniPlaceholders:
+      load: BEFORE
+      required: false
+      join-classpath: true
     SignedVelocity:
       load: BEFORE
       required: false

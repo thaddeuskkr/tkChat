@@ -6,10 +6,12 @@ import dev.tkkr.tkchat.core.model.ApprovedMessage;
 import dev.tkkr.tkchat.core.model.ChannelScope;
 import dev.tkkr.tkchat.core.model.Coordinates;
 import dev.tkkr.tkchat.core.model.ItemLink;
+import dev.tkkr.tkchat.core.model.ResolvedPlaceholder;
 import dev.tkkr.tkchat.core.model.RouteKind;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -75,6 +77,27 @@ class ApprovedMessageSerializationTest {
                 Set.of("tkchat:coords:not-valid"), null, Set.of());
 
         assertFalse(message.findCoordinates().isPresent());
+    }
+
+    @Test
+    void preservesPlaceholderSnapshotAndPlayerPermissionWithoutChangingTheWireSchema() throws Exception {
+        ObjectMapper mapper = new ObjectMapper().registerModule(new JavaTimeModule());
+        List<ResolvedPlaceholder> values = List.of(
+                new ResolvedPlaceholder("%player_name%", "Alice", true),
+                new ResolvedPlaceholder("<example_origin>", "{\"text\":\"Origin World\"}", false));
+        ApprovedMessage original = new ApprovedMessage(
+                UUID.randomUUID(), Instant.parse("2026-07-20T12:00:00Z"), RouteKind.CHANNEL,
+                "global", "Global", "global", ChannelScope.GLOBAL,
+                UUID.randomUUID(), "Alice", "alpha", "", "", "Hi %player_name%",
+                Set.of("bold"), null, Set.of()).withResolvedPlaceholders(values);
+
+        byte[] encoded = mapper.writeValueAsBytes(original);
+        ApprovedMessage decoded = mapper.readValue(encoded, ApprovedMessage.class);
+
+        assertEquals(original, decoded);
+        assertEquals(Set.copyOf(values), Set.copyOf(decoded.resolvedPlaceholders()));
+        assertEquals("Hi %player_name%", decoded.content());
+        assertFalse(mapper.readTree(encoded).has("resolvedPlaceholders"));
     }
 
     @Test

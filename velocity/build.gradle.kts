@@ -79,6 +79,7 @@ val generateBuildInfo = tasks.register<GeneratePluginBuildInfo>("generateBuildIn
 
 sourceSets.main {
     java.srcDir(generatedBuildInfoDirectory)
+    java.srcDir(rootProject.file("placeholder-bridge/src/adventure/java"))
 }
 
 tasks.named<JavaCompile>("compileJava") {
@@ -130,5 +131,6 @@ modrinth {
         required.project("luckperms")
         required.project("libertybans")
         optional.project("signedvelocity")
+        optional.project("miniplaceholders")
     }
 }

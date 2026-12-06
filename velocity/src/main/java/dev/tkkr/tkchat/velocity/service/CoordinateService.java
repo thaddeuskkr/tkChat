@@ -8,6 +8,7 @@ import com.velocitypowered.api.proxy.ServerConnection;
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier;
 import dev.tkkr.tkchat.core.model.ApprovedMessage;
 import dev.tkkr.tkchat.core.model.Coordinates;
+import dev.tkkr.tkchat.placeholder.PlaceholderProtocol;
 import dev.tkkr.tkchat.velocity.config.AppConfig;
 
 import java.io.ByteArrayInputStream;
@@ -84,7 +85,8 @@ public final class CoordinateService implements AutoCloseable {
             return;
         }
         event.setResult(PluginMessageEvent.ForwardResult.handled());
-        if (!(event.getSource() instanceof ServerConnection source)) {
+        if (PlaceholderProtocol.matches(event.getData())
+                || !(event.getSource() instanceof ServerConnection source)) {
             return;
         }
         try {

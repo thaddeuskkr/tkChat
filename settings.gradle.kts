@@ -14,6 +14,12 @@ dependencyResolutionManagement {
         maven("https://maven.fabricmc.net/")
         maven("https://mvn-repo.arim.space/affero-gpl3/")
         maven("https://mvn-repo.arim.space/lesser-gpl3/")
+        maven("https://repo.extendedclip.com/releases/") {
+            content { includeGroup("me.clip") }
+        }
+        maven("https://api.modrinth.com/maven") {
+            content { includeModule("maven.modrinth", "placeholder-api") }
+        }
     }
 }
 

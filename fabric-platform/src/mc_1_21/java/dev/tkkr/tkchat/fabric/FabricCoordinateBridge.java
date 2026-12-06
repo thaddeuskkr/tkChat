@@ -1,5 +1,6 @@
 package dev.tkkr.tkchat.fabric;
 
+import dev.tkkr.tkchat.placeholder.PlaceholderProtocol;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -21,11 +22,13 @@ final class FabricCoordinateBridge {
     static void register() {
         PayloadTypeRegistry.playC2S().register(CoordinatePayload.TYPE, CoordinatePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(CoordinatePayload.TYPE, CoordinatePayload.CODEC);
+        FabricPlaceholders placeholders = new FabricPlaceholders();
         ServerPlayNetworking.registerGlobalReceiver(CoordinatePayload.TYPE, (payload, context) -> {
             var player = context.player();
-            byte[] response = response(
-                    payload.data(), player.getBlockX(), player.getBlockY(), player.getBlockZ(),
-                    player.level().dimension().location().toString());
+            byte[] response = PlaceholderProtocol.matches(payload.data())
+                    ? placeholders.resolve(player, payload.data())
+                    : response(payload.data(), player.getBlockX(), player.getBlockY(), player.getBlockZ(),
+                            player.level().dimension().location().toString());
             if (response != null) {
                 ServerPlayNetworking.send(player, new CoordinatePayload(response));
             }

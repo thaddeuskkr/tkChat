@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -62,6 +63,25 @@ public record ApprovedMessage(
                 messageId, createdAt, routeKind, routeId, routeDisplayName, channelId, channelScope,
                 senderId, senderName, senderServerId, senderPrefix, senderSuffix, content,
                 formatting, replacement, recipients);
+    }
+
+    public ApprovedMessage withResolvedPlaceholders(List<ResolvedPlaceholder> resolved) {
+        if (resolved.isEmpty()) {
+            return this;
+        }
+        // Carry snapshots through the existing presentation field for rolling proxy upgrades.
+        HashSet<String> replacement = new HashSet<>(formatting);
+        replacement.removeIf(value -> value.startsWith(ResolvedPlaceholder.MARKER_PREFIX));
+        resolved.forEach(value -> replacement.add(value.marker()));
+        return withFormatting(replacement);
+    }
+
+    public List<ResolvedPlaceholder> resolvedPlaceholders() {
+        return formatting.stream()
+                .filter(value -> value.startsWith(ResolvedPlaceholder.MARKER_PREFIX))
+                .map(ResolvedPlaceholder::fromMarker)
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     /**

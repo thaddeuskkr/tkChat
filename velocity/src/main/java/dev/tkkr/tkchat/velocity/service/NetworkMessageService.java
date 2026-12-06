@@ -2,6 +2,7 @@ package dev.tkkr.tkchat.velocity.service;
 
 import com.velocitypowered.api.command.CommandSource;
 import com.velocitypowered.api.proxy.Player;
+import com.velocitypowered.api.proxy.ServerConnection;
 import dev.tkkr.tkchat.core.model.ApprovedMessage;
 import dev.tkkr.tkchat.core.model.ChannelDefinition;
 import dev.tkkr.tkchat.core.model.ChannelScope;
@@ -13,47 +14,50 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.function.BiFunction;
 
 public final class NetworkMessageService {
     private static final UUID CONSOLE_ID = new UUID(0, 0);
     private static final String LEGACY_SUPPRESSED_SERVER_ID = "";
 
     private final MessageTransport transport;
-    private final BiFunction<Player, ApprovedMessage, CompletionStage<ApprovedMessage>> broadcastEnricher;
+    private final BroadcastEnricher broadcastEnricher;
 
     public NetworkMessageService(
             MessageTransport transport,
             ItemLinkService itemLinks,
             CoordinateService coordinates,
+            ExternalPlaceholderService placeholders,
             PlayerFormattingService formatting
     ) {
-        this(transport, (player, message) -> itemLinks.enrich(
-                        player, message.withFormatting(formatting.allowed(player)))
-                .thenCompose(enriched -> coordinates.enrich(player, enriched)));
+        this(transport, (source, origin, message) -> {
+            if (!(source instanceof Player player)) {
+                return placeholders.enrich(source, null, message);
+            }
+            return itemLinks.enrich(player, message.withFormatting(formatting.allowed(player)))
+                    .thenCompose(enriched -> coordinates.enrich(player, enriched))
+                    .thenCompose(enriched -> placeholders.enrich(player, origin, enriched));
+        });
     }
 
     NetworkMessageService(
             MessageTransport transport,
-            BiFunction<Player, ApprovedMessage, CompletionStage<ApprovedMessage>> broadcastEnricher
+            BroadcastEnricher broadcastEnricher
     ) {
         this.transport = transport;
         this.broadcastEnricher = broadcastEnricher;
     }
 
     public CompletionStage<Void> broadcast(CommandSource source, String content) {
+        ServerConnection origin = origin(source);
         ApprovedMessage message = message(source, RouteKind.BROADCAST,
-                "broadcast", "Broadcast", "broadcast", ChannelScope.GLOBAL, content);
-        if (!(source instanceof Player player)) {
-            return transport.publish(message);
-        }
-        return broadcastEnricher.apply(player, message).thenCompose(transport::publish);
+                "broadcast", "Broadcast", "broadcast", ChannelScope.GLOBAL, content, origin);
+        return broadcastEnricher.enrich(source, origin, message).thenCompose(transport::publish);
     }
 
     public CompletionStage<Void> clearChat(CommandSource source, ChannelDefinition channel) {
         return transport.publish(message(source, RouteKind.CHAT_CLEAR,
                 "chat_clear:" + channel.id(), channel.displayName(),
-                channel.id(), channel.scope(), ""));
+                channel.id(), channel.scope(), "", origin(source)));
     }
 
     public CompletionStage<Void> playerJoined(Player player, String serverId) {
@@ -109,20 +113,27 @@ public final class NetworkMessageService {
             String routeDisplayName,
             String channelId,
             ChannelScope channelScope,
-            String content
+            String content,
+            ServerConnection origin
     ) {
         Player player = source instanceof Player value ? value : null;
         UUID senderId = player == null ? CONSOLE_ID : player.getUniqueId();
         String senderName = player == null ? "Console" : player.getUsername();
-        String serverId = player == null
-                ? "proxy"
-                : player.getCurrentServer()
-                        .map(connection -> connection.getServerInfo().getName())
-                        .orElse("unknown");
+        String serverId = origin == null
+                ? (player == null ? "proxy" : "unknown") : origin.getServerInfo().getName();
         return new ApprovedMessage(
                 UUID.randomUUID(), Instant.now(), kind, routeId, routeDisplayName,
                 channelId, channelScope, senderId, senderName, serverId,
                 "", "", content, Set.of(), null, Set.of());
+    }
+
+    private static ServerConnection origin(CommandSource source) {
+        return source instanceof Player player ? player.getCurrentServer().orElse(null) : null;
+    }
+
+    @FunctionalInterface
+    interface BroadcastEnricher {
+        CompletionStage<ApprovedMessage> enrich(CommandSource source, ServerConnection origin, ApprovedMessage message);
     }
 
     private static ApprovedMessage lifecycleMessage(

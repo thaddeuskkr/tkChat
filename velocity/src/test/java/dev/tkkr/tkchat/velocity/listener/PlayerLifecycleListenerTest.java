@@ -43,7 +43,7 @@ class PlayerLifecycleListenerTest {
     @Test
     void serverSwitchPublishesLocalMessagesAndPermissionSummary() {
         CapturingTransport transport = new CapturingTransport();
-        NetworkMessageService messages = new NetworkMessageService(transport, null, null, null);
+        NetworkMessageService messages = new NetworkMessageService(transport, null, null, null, null);
         PlayerLifecycleListener listener = new PlayerLifecycleListener(
                 null, null, null, null, null, null, null, messages, null);
         Player player = playerOnServer("beta");
@@ -165,9 +165,9 @@ class PlayerLifecycleListenerTest {
                 Clock.systemUTC(),
                 "bypass");
         VelocityChatService chat = new VelocityChatService(
-                proxy, router, transport, conversations, null, null, null, null,
+                proxy, router, transport, conversations, null, null, null, null, null,
                 8, Duration.ofSeconds(30));
-        NetworkMessageService messages = new NetworkMessageService(transport, null, null, null);
+        NetworkMessageService messages = new NetworkMessageService(transport, null, null, null, null);
         PlayerLifecycleListener listener = new PlayerLifecycleListener(
                 null, proxy, null, states, conversations, spies, chat, messages, null);
         return new LifecycleFixture(listener, states, conversations, spies, transport);

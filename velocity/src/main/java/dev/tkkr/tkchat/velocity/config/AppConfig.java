@@ -20,6 +20,7 @@ public final class AppConfig {
     public Mentions mentions = new Mentions();
     public ItemLinks itemLinks = new ItemLinks();
     public Coordinates coordinates = new Coordinates();
+    public ExternalPlaceholders externalPlaceholders = new ExternalPlaceholders();
     public MariaDb mariadb = new MariaDb();
     public RabbitMq rabbitmq = new RabbitMq();
     public LibertyBans libertyBans = new LibertyBans();
@@ -119,6 +120,11 @@ public final class AppConfig {
             throw new IllegalArgumentException(
                     "coordinates.response-timeout-millis must be between 100 and 10000");
         }
+        if (externalPlaceholders == null || externalPlaceholders.responseTimeoutMillis < 100
+                || externalPlaceholders.responseTimeoutMillis > 10_000) {
+            throw new IllegalArgumentException(
+                    "external-placeholders.response-timeout-millis must be between 100 and 10000");
+        }
         if (formats.responsePrefix == null) {
             throw new IllegalArgumentException("formats.response-prefix cannot be null");
         }
@@ -165,6 +171,11 @@ public final class AppConfig {
         public int maxPendingMessagesPerSender = 8;
         public long maxMessageAgeMillis = 5_000;
         public long maxDeliveryAgeMillis = 30_000;
+    }
+
+    public static final class ExternalPlaceholders {
+        public boolean enabled = true;
+        public long responseTimeoutMillis = 350;
     }
 
     public static final class Notifications {

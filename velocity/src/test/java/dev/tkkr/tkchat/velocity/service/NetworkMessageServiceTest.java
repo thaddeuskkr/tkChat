@@ -27,7 +27,7 @@ class NetworkMessageServiceTest {
     void clearChatPublishesSelectedChannelAndScope() {
         CapturingTransport transport = new CapturingTransport();
         NetworkMessageService messages = new NetworkMessageService(
-                transport, (player, message) -> CompletableFuture.completedFuture(message));
+                transport, (player, origin, message) -> CompletableFuture.completedFuture(message));
         ChannelDefinition channel = new ChannelDefinition(
                 "local", "Local", ChannelScope.SERVER,
                 "send", "receive", "bypass", List.of("l"), "<message>");
@@ -49,7 +49,7 @@ class NetworkMessageServiceTest {
         Coordinates coordinates = new Coordinates(10, 70, -30, "minecraft:overworld");
         NetworkMessageService messages = new NetworkMessageService(
                 transport,
-                (player, message) -> CompletableFuture.completedFuture(
+                (player, origin, message) -> CompletableFuture.completedFuture(
                         message.withItemLink(linkedItem).withCoordinates(coordinates)));
 
         messages.broadcast(player(), "Look: [item] at [coords]").toCompletableFuture().join();
@@ -64,7 +64,7 @@ class NetworkMessageServiceTest {
     void lifecycleMessagesPublishGlobalAndServerScopedVariants() {
         CapturingTransport transport = new CapturingTransport();
         NetworkMessageService messages = new NetworkMessageService(
-                transport, (player, message) -> CompletableFuture.completedFuture(message));
+                transport, (player, origin, message) -> CompletableFuture.completedFuture(message));
         Player player = player();
 
         messages.playerJoined(player, "lobby").toCompletableFuture().join();

@@ -230,6 +230,33 @@ Set `formats.response-prefix` to an empty string to remove the prefix from comma
 
 Item and coordinate placeholders apply to channel, group, direct, `/me`, and broadcast messages.
 
+### External chat placeholders
+
+Install an optional provider on servers that need to resolve its placeholders.
+
+| Provider | Install on | Example | Player permission |
+| --- | --- | --- | --- |
+| [PlaceholderAPI](https://modrinth.com/plugin/placeholderapi) | Paper or Purpur | `%player_name%` | `tkchat.placeholder.papi.player_name` |
+| [Text Placeholder API](https://modrinth.com/mod/placeholder-api) | Fabric | `%player:displayname%` | `tkchat.placeholder.fabric.player.displayname` |
+| [MiniPlaceholders](https://modrinth.com/plugin/miniplaceholders) | Paper, Purpur, Fabric, or Velocity | `<expansion_name>` | `tkchat.placeholder.mini.expansion_name` |
+
+Use a provider release compatible with the installed server. MiniPlaceholders publishes compatible
+Fabric releases from 1.21.4 through 26.2, and Paper/Purpur releases through 26.2.
+
+- Put provider tokens directly in channel, group, direct, `/me`, broadcast, or social-spy formats.
+  Format tokens expand for all senders. Tokens typed into chat require the corresponding permission.
+- Grant all player tokens to administrators with `tkchat.placeholder.*`, or one provider with
+  `tkchat.placeholder.papi.*`, `tkchat.placeholder.fabric.*`, or `tkchat.placeholder.mini.*`.
+  Nodes are lowercase. In token names, punctuation other than `_` or `-` is encoded as
+  `~hex~` (for example, a dot is `~2e~`). The Fabric namespace and path are separated by a dot.
+  Fabric and MiniPlaceholders arguments use the permission for the named placeholder.
+- Backend expansions use the sender on the server where the chat originated. The originating proxy
+  can also supply MiniPlaceholders values. Everyone receives the same resolved data, including across
+  RabbitMQ. Recipient-specific and relational expansions have no recipient context in chat.
+- tkChat looks up up to 16 distinct tokens per message. Unknown, disallowed, or unavailable tokens
+  stay visible as typed. The optional
+  `external-placeholders` settings control enablement and how long tkChat waits for a response.
+
 ### Player notifications
 
 `notifications.local-join`, `local-leave`, `global-join`, and `global-leave` explicitly enable or

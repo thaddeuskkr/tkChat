@@ -46,9 +46,15 @@ val target = when (project.name) {
     else -> error("Unsupported Paper target project: ${project.name}")
 }
 
+val paperSources = listOf(
+    rootProject.file("paper-platform/src/main/java"),
+    rootProject.file("placeholder-bridge/src/main/java"),
+    rootProject.file("placeholder-bridge/src/adventure/java")
+)
+
 sourceSets {
     main {
-        java.setSrcDirs(listOf(rootProject.file("paper-platform/src/main/java")))
+        java.setSrcDirs(paperSources)
         resources.setSrcDirs(listOf(rootProject.file("paper-platform/src/main/resources")))
     }
     test {
@@ -58,6 +64,7 @@ sourceSets {
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:${target.apiDependency}")
+    compileOnly("me.clip:placeholderapi:2.12.3") { isTransitive = false }
     testImplementation("io.papermc.paper:paper-api:${target.apiDependency}")
     testImplementation(platform("org.junit:junit-bom:6.0.2"))
     testImplementation("org.junit.jupiter:junit-jupiter")
@@ -87,10 +94,13 @@ val paper121CompatibilityTasks = if (project.name == "paper-1.21") {
             isCanBeResolved = true
         }
         dependencies.add(apiConfiguration.name, "io.papermc.paper:paper-api:$apiVersion")
+        dependencies.add(apiConfiguration.name, "me.clip:placeholderapi:2.12.3") {
+            isTransitive = false
+        }
         tasks.register<JavaCompile>("compilePaperApiCompatibility$taskSuffix") {
             group = "verification"
             description = "Compiles the shared Paper bridge against Paper $apiVersion."
-            source(rootProject.fileTree("paper-platform/src/main/java") { include("**/*.java") })
+            source(paperSources)
             classpath = apiConfiguration
             destinationDirectory.set(layout.buildDirectory.dir("compatibility/$taskSuffix"))
             javaCompiler.set(javaToolchains.compilerFor {
@@ -148,5 +158,9 @@ modrinth {
     loaders.addAll("paper", "purpur")
     dependencies {
         optional.project("signedvelocity")
+        optional.project("placeholderapi")
+        if (target.minimumApiVersion != "26.3") {
+            optional.project("miniplaceholders")
+        }
     }
 }
