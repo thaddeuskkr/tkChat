@@ -211,7 +211,7 @@ public final class TkChatPlugin {
             spies = new SocialSpyService();
             PlayerFormattingService formatting = new PlayerFormattingService();
             delivery = new VelocityDeliveryService(
-                    proxy, channels, access, config.formats, config.notifications,
+                    proxy, channels, access::hasPermission, config.formats, config.notifications,
                     config.mentions, config.itemLinks, config.coordinates,
                     formatting, states, spies, config.chat.clearLines,
                     java.time.Duration.ofMillis(config.chat.maxDeliveryAgeMillis));

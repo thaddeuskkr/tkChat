@@ -11,7 +11,6 @@ import dev.tkkr.tkchat.core.model.RouteKind;
 import dev.tkkr.tkchat.core.service.ChannelRegistry;
 import dev.tkkr.tkchat.velocity.Permissions;
 import dev.tkkr.tkchat.velocity.config.AppConfig;
-import dev.tkkr.tkchat.velocity.integration.VelocityAccessController;
 import dev.tkkr.tkchat.velocity.service.PlayerFormattingService;
 import dev.tkkr.tkchat.velocity.state.PlayerStateService;
 import dev.tkkr.tkchat.velocity.state.SocialSpyService;
@@ -37,6 +36,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import java.util.regex.Pattern;
 
 public final class VelocityDeliveryService {
@@ -48,7 +48,7 @@ public final class VelocityDeliveryService {
 
     private final ProxyServer proxy;
     private volatile ChannelRegistry channels;
-    private final VelocityAccessController access;
+    private final BiPredicate<Player, String> hasPermission;
     private volatile AppConfig.Formats formats;
     private volatile AppConfig.Notifications notifications;
     private volatile AppConfig.Mentions mentions;
@@ -66,7 +66,7 @@ public final class VelocityDeliveryService {
     public VelocityDeliveryService(
             ProxyServer proxy,
             ChannelRegistry channels,
-            VelocityAccessController access,
+            BiPredicate<Player, String> hasPermission,
             AppConfig.Formats formats,
             AppConfig.Notifications notifications,
             AppConfig.Mentions mentions,
@@ -80,7 +80,7 @@ public final class VelocityDeliveryService {
     ) {
         this.proxy = proxy;
         this.channels = channels;
-        this.access = access;
+        this.hasPermission = hasPermission;
         this.formats = formats;
         this.notifications = notifications;
         this.mentions = mentions;
@@ -170,7 +170,7 @@ public final class VelocityDeliveryService {
             PreparedMessage prepared,
             Map<String, Component> rendered
     ) {
-        if (!access.hasPermission(player, Permissions.BYPASS_CHAT_CLEAR)) {
+        if (!hasPermission.test(player, Permissions.BYPASS_CHAT_CLEAR)) {
             for (int line = 0; line < clearLines; line++) {
                 player.sendMessage(Component.empty());
             }
@@ -238,13 +238,13 @@ public final class VelocityDeliveryService {
                 return false;
             }
             return message.routeKind() != RouteKind.GROUP
-                    || access.hasPermission(player, "tkchat.channel.group.receive")
-                    || access.hasPermission(player, Permissions.BYPASS_CHANNEL_RESTRICTIONS);
+                    || hasPermission.test(player, "tkchat.channel.group.receive")
+                    || hasPermission.test(player, Permissions.BYPASS_CHANNEL_RESTRICTIONS);
         }
         ChannelDefinition channel = channels.find(message.channelId()).orElse(null);
-        if (channel == null || (!access.hasPermission(player, channel.receivePermission())
-                && !access.hasPermission(player, channel.bypassPermission())
-                && !access.hasPermission(player, Permissions.BYPASS_CHANNEL_RESTRICTIONS))) {
+        if (channel == null || (!hasPermission.test(player, channel.receivePermission())
+                && !hasPermission.test(player, channel.bypassPermission())
+                && !hasPermission.test(player, Permissions.BYPASS_CHANNEL_RESTRICTIONS))) {
             return false;
         }
         if (!player.getUniqueId().equals(message.senderId())
@@ -267,7 +267,7 @@ public final class VelocityDeliveryService {
             return false;
         }
         return spies.enabled(player.getUniqueId())
-                && access.hasPermission(player, Permissions.command("socialspy"));
+                && hasPermission.test(player, Permissions.command("socialspy"));
     }
 
     private Component render(

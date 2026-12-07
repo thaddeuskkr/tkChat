@@ -7,6 +7,7 @@ import com.velocitypowered.api.event.connection.LoginEvent;
 import com.velocitypowered.api.event.player.ServerPostConnectEvent;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
+import dev.tkkr.tkchat.velocity.Permissions;
 import dev.tkkr.tkchat.velocity.service.VelocityChatService;
 import dev.tkkr.tkchat.velocity.service.NetworkMessageService;
 import dev.tkkr.tkchat.velocity.service.ResponseService;
@@ -84,7 +85,8 @@ public final class PlayerLifecycleListener {
 
     /** Handles the unusual case where tkChat starts while players are already connected. */
     public void loadExisting(Player player) {
-        connectedPlayers.put(player.getUniqueId(), new ConnectedPlayer(player, serverId(player)));
+        player.getCurrentServer().ifPresent(connection ->
+                trackInitialConnection(player, connection.getServerInfo().getName()));
         long generation = activate(player);
         states.load(player.getUniqueId(), player.getUsername()).whenComplete((ignored, error) -> {
             if (error != null) {
@@ -99,8 +101,8 @@ public final class PlayerLifecycleListener {
     public void onServerPostConnect(ServerPostConnectEvent event) {
         Player player = event.getPlayer();
         String serverId = serverId(player);
-        ConnectedPlayer current = new ConnectedPlayer(player, serverId);
         if (event.getPreviousServer() != null) {
+            ConnectedPlayer current = new ConnectedPlayer(player, serverId);
             String previousServerId = event.getPreviousServer().getServerInfo().getName();
             connectedPlayers.compute(player.getUniqueId(), (ignored, connected) ->
                     connected == null || connected.player() == player ? current : connected);
@@ -114,8 +116,7 @@ public final class PlayerLifecycleListener {
             }
             return;
         }
-        ConnectedPlayer previous = connectedPlayers.put(player.getUniqueId(), current);
-        if (previous != null && previous.player() == player) {
+        if (!trackInitialConnection(player, serverId)) {
             return;
         }
         networkMessages.playerJoined(player, serverId).exceptionally(error -> {
@@ -123,6 +124,20 @@ public final class PlayerLifecycleListener {
                     player.getUsername(), unwrap(error).toString());
             return null;
         });
+    }
+
+    private boolean trackInitialConnection(Player player, String serverId) {
+        UUID playerId = player.getUniqueId();
+        ConnectedPlayer current = new ConnectedPlayer(player, serverId);
+        return connectedPlayers.compute(playerId, (ignored, connected) -> {
+            if ((connected != null && connected.player() == player)
+                    || proxy.getPlayer(playerId).orElse(null) != player) {
+                return connected;
+            }
+            spies.set(playerId, player.hasPermission(Permissions.SOCIAL_SPY_DEFAULT)
+                    && player.hasPermission(Permissions.command("socialspy")));
+            return current;
+        }) == current;
     }
 
     private long activate(Player player) {

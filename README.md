@@ -145,10 +145,14 @@ tkChat denies access by default. Permission names are fixed, lowercase LuckPerms
 | `tkchat.command.channel.others` | Change another online player's active channel |
 | `tkchat.channel.<channel>.send` | Send to a configured channel |
 | `tkchat.channel.<channel>.receive` | Receive a configured channel |
+| `tkchat.socialspy.default` | Start each proxy session with social spy enabled when also granted `tkchat.command.socialspy` |
 
 Canonical command names are `channel`, `message`, `reply`, `me`, `group`, `groupchat`, `ignore`,
 `dmtoggle`, `broadcast`, `clearchat`, `socialspy`, and `reload`. Aliases and `/tkchat` subcommands use
 the canonical command permission.
+
+Social spy checks the default permission on the first backend connection of each proxy session.
+Players can use `/spy off` for the rest of that session, including when switching backends.
 
 Channel permissions are derived from the configured channel ID. For example, the default global
 channel uses `tkchat.channel.global.send` and `tkchat.channel.global.receive`.
@@ -226,11 +230,16 @@ social-spy, and player-notification formats are under `formats`.
 | Direct incoming/outgoing | `<name>`, `<target>`, `<message>` |
 | Broadcast | `<message>` |
 | Chat clear | `<name>`, `<target>` |
-| Social spy | `<name>`, `<target>`, `<message>` |
+| Social spy | `<prefix>`, `<name>`/`<user>`, `<suffix>`, `<target>`/`<channel>`, `<server>`, `<message>` |
 | Local/global join and leave | `<name>`, `<server>` |
 | Server switch | `<user>`/`<name>`, `<old_server>`, `<new_server>` |
 | Item-link format | `<amount>`, `<item_name>` |
 | Coordinate format | `<x>`, `<y>`, `<z>`, `<world>`, `<server>` |
+
+In social spy, `<target>` is the channel display name, group name, or DM recipient. `<server>` is
+the sender's backend name as registered in Velocity. The default shows both, for example
+`SS [Local @ survival]`. On an existing proxy, replace `[<target>]` with `[<target> @ <server>]`
+in `formats.social-spy` and run `/tkchat reload`.
 
 Administrator-controlled formats and LuckPerms prefixes/suffixes may use MiniMessage. Player input,
 names, group names, and other runtime values are inserted literally and cannot inject formatting.

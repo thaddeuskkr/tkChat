@@ -258,7 +258,7 @@ public final class AppConfig {
                 + "<bold>Broadcast</bold></color><color:#767676>]</color> <message>";
         public String chatClear = "<gray><target> chat was cleared by "
                 + "<prefix><name><suffix>.</gray>";
-        public String socialSpy = "<color:#767676><bold>SS</bold> [<target>]</color> "
+        public String socialSpy = "<color:#767676><bold>SS</bold> [<target> @ <server>]</color> "
                 + "<prefix><name><suffix><color:#767676><bold>»</bold></color> <message>";
         public String globalJoin = "<yellow><name> joined <server></yellow>";
         public String globalLeave = "<yellow><name> left <server></yellow>";

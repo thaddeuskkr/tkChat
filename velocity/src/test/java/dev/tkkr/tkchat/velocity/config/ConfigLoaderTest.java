@@ -113,6 +113,8 @@ class ConfigLoaderTest {
     void existingConfigsAndMessagesReceiveNewDefaultsWithoutBeingRewritten() throws Exception {
         new ConfigLoader().load(directory);
         Path configPath = directory.resolve("config.yml");
+        String oldSocialSpy = "<color:#767676><bold>SS</bold> [<target>]</color> "
+                + "<prefix><name><suffix><color:#767676><bold>»</bold></color> <message>";
         String oldConfig = Files.readString(configPath).replace(
                 "notifications:\n"
                         + "  # Viewers with tkchat.bypass.global_player_notifications always receive global\n"
@@ -128,6 +130,7 @@ class ConfigLoaderTest {
                         + "  format: '<color:#8caaee>[<x>, <y>, <z>]</color>'\n"
                         + "  response-timeout-millis: 1500\n\n", "")
                 .replace("  me: '<color:#767676>* </color><prefix><name><suffix> <message>'\n", "")
+                .replaceFirst("(?m)^  social-spy: .*$", "  social-spy: '" + oldSocialSpy + "'")
                 .replace("  global-join: '<yellow><name> joined <server></yellow>'\n",
                         "  global-join: ''\n")
                 .replace("  global-leave: '<yellow><name> left <server></yellow>'\n",
@@ -166,6 +169,7 @@ class ConfigLoaderTest {
 
         assertEquals("<color:#767676>* </color><prefix><name><suffix> <message>",
                 upgraded.formats.me);
+        assertEquals(oldSocialSpy, upgraded.formats.socialSpy);
         assertEquals("<yellow><name> joined <server></yellow>",
                 upgraded.formats.globalJoin);
         assertEquals("<yellow><name> left <server></yellow>",

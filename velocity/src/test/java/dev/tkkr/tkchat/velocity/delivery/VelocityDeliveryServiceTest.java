@@ -10,9 +10,12 @@ import dev.tkkr.tkchat.core.model.ChannelScope;
 import dev.tkkr.tkchat.core.model.Coordinates;
 import dev.tkkr.tkchat.core.model.RouteKind;
 import dev.tkkr.tkchat.core.service.ChannelRegistry;
+import dev.tkkr.tkchat.core.service.InMemorySocialRepository;
 import dev.tkkr.tkchat.velocity.Permissions;
 import dev.tkkr.tkchat.velocity.config.AppConfig;
 import dev.tkkr.tkchat.velocity.service.PlayerFormattingService;
+import dev.tkkr.tkchat.velocity.state.PlayerStateService;
+import dev.tkkr.tkchat.velocity.state.SocialSpyService;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.jupiter.api.Test;
@@ -31,6 +34,47 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class VelocityDeliveryServiceTest {
+    @Test
+    void socialSpyShowsTheOriginOfLocalChatToAViewerOnAnotherServer() {
+        AtomicReference<Component> localReceived = new AtomicReference<>();
+        AtomicReference<Component> spyReceived = new AtomicReference<>();
+        AtomicReference<Component> remoteReceived = new AtomicReference<>();
+        Player localViewer = playerOnServer(UUID.randomUUID(), "survival", localReceived);
+        Player remoteSpy = playerOnServer(UUID.randomUUID(), "lobby", spyReceived);
+        Player remoteViewer = playerOnServer(UUID.randomUUID(), "lobby", remoteReceived);
+        List<Player> players = List.of(localViewer, remoteSpy, remoteViewer);
+        ProxyServer proxy = (ProxyServer) Proxy.newProxyInstance(
+                ProxyServer.class.getClassLoader(), new Class<?>[]{ProxyServer.class},
+                (ignored, method, arguments) -> method.getName().equals("getAllPlayers")
+                        ? players : defaultValue(method.getReturnType()));
+        ChannelDefinition local = new ChannelDefinition("local", "Local", ChannelScope.SERVER,
+                "send", "receive", "bypass", List.of(), "<name>: <message>");
+        ChannelRegistry channels = new ChannelRegistry(List.of(local));
+        PlayerStateService states = new PlayerStateService(new InMemorySocialRepository(), channels, "local");
+        for (Player player : players) {
+            states.activate(player.getUniqueId());
+            states.load(player.getUniqueId()).toCompletableFuture().join();
+        }
+        SocialSpyService spies = new SocialSpyService();
+        spies.set(localViewer.getUniqueId(), true);
+        spies.set(remoteSpy.getUniqueId(), true);
+        Set<String> permissions = Set.of(local.receivePermission(), Permissions.command("socialspy"));
+        AppConfig config = new AppConfig();
+        VelocityDeliveryService delivery = new VelocityDeliveryService(
+                proxy, channels, (player, permission) -> permissions.contains(permission),
+                config.formats, config.notifications, config.mentions, config.itemLinks, config.coordinates,
+                new PlayerFormattingService(), states, spies, 50, Duration.ofSeconds(30));
+
+        delivery.deliver(new ApprovedMessage(
+                UUID.randomUUID(), Instant.now(), RouteKind.CHANNEL,
+                "local", "Local", "local", ChannelScope.SERVER,
+                UUID.randomUUID(), "Alice", "survival", "", "", "hello", Set.of(), null, Set.of()));
+
+        assertEquals("Alice: hello", plain(localReceived.get()));
+        assertEquals("SS [Local @ survival] Alice» hello", plain(spyReceived.get()));
+        assertNull(remoteReceived.get());
+    }
+
     @Test
     void actionUsesMeFormatWithoutChangingItsExistingRouteKind() {
         ChannelDefinition global = new ChannelDefinition(

@@ -16,12 +16,15 @@ import dev.tkkr.tkchat.core.service.ChatPolicy;
 import dev.tkkr.tkchat.core.service.ChatRouter;
 import dev.tkkr.tkchat.core.service.InMemorySocialRepository;
 import dev.tkkr.tkchat.core.service.MessageTransport;
+import dev.tkkr.tkchat.velocity.Permissions;
 import dev.tkkr.tkchat.velocity.service.NetworkMessageService;
 import dev.tkkr.tkchat.velocity.service.VelocityChatService;
 import dev.tkkr.tkchat.velocity.state.ConversationTracker;
 import dev.tkkr.tkchat.velocity.state.PlayerStateService;
 import dev.tkkr.tkchat.velocity.state.SocialSpyService;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.reflect.Proxy;
 import java.net.InetSocketAddress;
@@ -30,10 +33,13 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -65,19 +71,60 @@ class PlayerLifecycleListenerTest {
     }
 
     @Test
+    void socialSpyDefaultAppliesOnEachJoinAndRespectsManualToggleDuringTheSession() {
+        UUID playerId = UUID.randomUUID();
+        Player firstSession = playerOnServer(playerId, "Moderator", "alpha",
+                Permissions.SOCIAL_SPY_DEFAULT, Permissions.command("socialspy"));
+        AtomicReference<Player> currentPlayer = new AtomicReference<>(firstSession);
+        LifecycleFixture fixture = lifecycleFixture(proxyWithPlayer(currentPlayer::get));
+        ServerPostConnectEvent firstConnect = new ServerPostConnectEvent(firstSession, null);
+
+        fixture.listener.onServerPostConnect(firstConnect);
+        assertTrue(fixture.spies.enabled(playerId));
+
+        fixture.spies.set(playerId, false);
+        fixture.listener.onServerPostConnect(firstConnect);
+        fixture.listener.onServerPostConnect(new ServerPostConnectEvent(
+                firstSession, registeredServer("previous")));
+        assertFalse(fixture.spies.enabled(playerId));
+
+        Player nextSession = playerOnServer(playerId, "Moderator", "beta",
+                Permissions.SOCIAL_SPY_DEFAULT, Permissions.command("socialspy"));
+        currentPlayer.set(nextSession);
+        fixture.listener.onServerPostConnect(new ServerPostConnectEvent(nextSession, null));
+        assertTrue(fixture.spies.enabled(playerId));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {Permissions.SOCIAL_SPY_DEFAULT, "tkchat.command.socialspy"})
+    void socialSpyStartsDisabledIfEitherPermissionIsMissing(String grantedPermission) {
+        Player player = playerOnServer(UUID.randomUUID(), "Player", "alpha", grantedPermission);
+        LifecycleFixture fixture = lifecycleFixture(proxyWithPlayer(() -> player));
+        fixture.spies.set(player.getUniqueId(), true);
+
+        fixture.listener.onServerPostConnect(new ServerPostConnectEvent(player, null));
+
+        assertFalse(fixture.spies.enabled(player.getUniqueId()));
+    }
+
+    @Test
     void replacedConnectionDisconnectDoesNotClearTheCurrentPlayersState() {
         UUID playerId = UUID.randomUUID();
         UUID conversationPartner = UUID.randomUUID();
         Player oldPlayer = playerOnServer(playerId, "Player", "alpha");
         Player currentPlayer = playerOnServer(playerId, "Player", "beta");
-        LifecycleFixture fixture = lifecycleFixture(proxyWithPlayer(currentPlayer));
+        AtomicReference<Player> activePlayer = new AtomicReference<>(oldPlayer);
+        LifecycleFixture fixture = lifecycleFixture(proxyWithPlayer(activePlayer::get));
+        fixture.listener.onServerPostConnect(new ServerPostConnectEvent(oldPlayer, null));
+        activePlayer.set(currentPlayer);
+        fixture.listener.onServerPostConnect(new ServerPostConnectEvent(currentPlayer, null));
         fixture.states.activate(playerId);
         fixture.states.load(playerId).toCompletableFuture().join();
         fixture.conversations.recordOutgoing(playerId, conversationPartner);
         fixture.spies.set(playerId, true);
-        fixture.listener.onServerPostConnect(new ServerPostConnectEvent(oldPlayer, null));
         fixture.transport.published.clear();
 
+        fixture.listener.onServerPostConnect(new ServerPostConnectEvent(oldPlayer, null));
         fixture.listener.onDisconnect(new DisconnectEvent(
                 oldPlayer, DisconnectEvent.LoginStatus.CONFLICTING_LOGIN));
 
@@ -92,14 +139,16 @@ class PlayerLifecycleListenerTest {
         UUID playerId = UUID.randomUUID();
         UUID conversationPartner = UUID.randomUUID();
         Player player = playerOnServer(playerId, "Player", "alpha");
-        LifecycleFixture fixture = lifecycleFixture(proxyWithPlayer(null));
+        AtomicReference<Player> currentPlayer = new AtomicReference<>(player);
+        LifecycleFixture fixture = lifecycleFixture(proxyWithPlayer(currentPlayer::get));
+        fixture.listener.onServerPostConnect(new ServerPostConnectEvent(player, null));
         fixture.states.activate(playerId);
         fixture.states.load(playerId).toCompletableFuture().join();
         fixture.conversations.recordOutgoing(playerId, conversationPartner);
         fixture.spies.set(playerId, true);
-        fixture.listener.onServerPostConnect(new ServerPostConnectEvent(player, null));
         fixture.transport.published.clear();
 
+        currentPlayer.set(null);
         fixture.listener.onDisconnect(new DisconnectEvent(
                 player, DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN));
 
@@ -115,7 +164,9 @@ class PlayerLifecycleListenerTest {
         return playerOnServer(UUID.randomUUID(), "Switcher", serverName);
     }
 
-    private static Player playerOnServer(UUID playerId, String username, String serverName) {
+    private static Player playerOnServer(UUID playerId, String username, String serverName,
+                                         String... permissions) {
+        Set<String> grantedPermissions = Set.of(permissions);
         ServerConnection connection = (ServerConnection) Proxy.newProxyInstance(
                 ServerConnection.class.getClassLoader(), new Class<?>[]{ServerConnection.class},
                 (ignored, method, arguments) -> method.getName().equals("getServerInfo")
@@ -127,11 +178,12 @@ class PlayerLifecycleListenerTest {
                     case "getUniqueId" -> playerId;
                     case "getUsername" -> username;
                     case "getCurrentServer" -> Optional.of(connection);
+                    case "hasPermission" -> grantedPermissions.contains(arguments[0]);
                     default -> defaultValue(method.getReturnType());
                 });
     }
 
-    private static ProxyServer proxyWithPlayer(Player currentPlayer) {
+    private static ProxyServer proxyWithPlayer(Supplier<Player> activePlayer) {
         return (ProxyServer) Proxy.newProxyInstance(
                 ProxyServer.class.getClassLoader(), new Class<?>[]{ProxyServer.class},
                 (ignored, method, arguments) -> {
@@ -139,6 +191,7 @@ class PlayerLifecycleListenerTest {
                             && arguments != null
                             && arguments.length == 1
                             && arguments[0] instanceof UUID playerId) {
+                        Player currentPlayer = activePlayer.get();
                         return currentPlayer != null && currentPlayer.getUniqueId().equals(playerId)
                                 ? Optional.of(currentPlayer)
                                 : Optional.empty();
