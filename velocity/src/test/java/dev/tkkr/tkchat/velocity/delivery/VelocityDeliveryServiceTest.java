@@ -16,24 +16,103 @@ import dev.tkkr.tkchat.velocity.config.AppConfig;
 import dev.tkkr.tkchat.velocity.service.PlayerFormattingService;
 import dev.tkkr.tkchat.velocity.state.PlayerStateService;
 import dev.tkkr.tkchat.velocity.state.SocialSpyService;
+import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.lang.reflect.Proxy;
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class VelocityDeliveryServiceTest {
+    @Test
+    void taggedViewerGetsHighlightsAndOnePingWhileOtherViewersShareTheNormalRender() {
+        MentionViewer sender = new MentionViewer("Alice");
+        MentionViewer tagged = new MentionViewer("Alex");
+        MentionViewer bystander = new MentionViewer("Sam");
+        String content = "hi (@aLeX) @Alex @Alice";
+
+        deliverBroadcast(sender, content, tagged, sender, bystander);
+
+        assertEquals(content, plain(sender.received().get()));
+        assertSame(sender.received().get(), bystander.received().get());
+        assertEquals(content, plain(tagged.received().get()));
+        MiniMessage miniMessage = MiniMessage.miniMessage();
+        assertFalse(miniMessage.serialize(sender.received().get()).contains("<gold>"));
+        String highlighted = miniMessage.serialize(tagged.received().get());
+        assertTrue(highlighted.contains("<gold>@aLeX"));
+        assertTrue(highlighted.contains("<gold>@Alex"));
+        assertEquals(1, tagged.sounds().get());
+        assertEquals(0, sender.sounds().get());
+        assertEquals(0, bystander.sounds().get());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"hello Alex", "email me at hello@Alex.example", "hello @Alex_", "hello @Ale"})
+    void messagesWithoutAMatchingMentionShareTheNormalRender(String content) {
+        MentionViewer sender = new MentionViewer("Alice");
+        MentionViewer first = new MentionViewer("Alex");
+        MentionViewer second = new MentionViewer("Sam");
+
+        deliverBroadcast(sender, content, first, second);
+
+        assertEquals(content, plain(first.received().get()));
+        assertSame(first.received().get(), second.received().get());
+        assertEquals(0, first.sounds().get());
+        assertEquals(0, second.sounds().get());
+    }
+
+    @Test
+    void customPrefixAndPunctuatedUsernameStillMatch() {
+        MentionViewer sender = new MentionViewer("Alice");
+        MentionViewer tagged = new MentionViewer(".Alex");
+        MentionViewer bystander = new MentionViewer("Alex");
+        AppConfig config = new AppConfig();
+        config.mentions.prefix = "Tag:";
+        config.mentions.playSound = false;
+        String content = "hi (tAG:.aLeX)";
+
+        deliverBroadcast(config, sender, content, tagged, bystander);
+
+        assertEquals(content, plain(tagged.received().get()));
+        assertTrue(MiniMessage.miniMessage().serialize(tagged.received().get()).contains("<gold>tAG:.aLeX"));
+        assertFalse(MiniMessage.miniMessage().serialize(bystander.received().get()).contains("<gold>"));
+        assertEquals(0, tagged.sounds().get());
+    }
+
+    @Test
+    void disabledMentionsShareTheSameUnhighlightedRender() {
+        MentionViewer sender = new MentionViewer("Alice");
+        MentionViewer tagged = new MentionViewer("Alex");
+        MentionViewer bystander = new MentionViewer("Sam");
+        AppConfig config = new AppConfig();
+        config.mentions.enabled = false;
+
+        deliverBroadcast(config, sender, "hi @Alex", tagged, bystander);
+
+        assertSame(tagged.received().get(), bystander.received().get());
+        assertFalse(MiniMessage.miniMessage().serialize(tagged.received().get()).contains("<gold>"));
+        assertEquals(0, tagged.sounds().get());
+    }
+
     @Test
     void socialSpyShowsTheOriginOfLocalChatToAViewerOnAnotherServer() {
         AtomicReference<Component> localReceived = new AtomicReference<>();
@@ -426,6 +505,59 @@ class VelocityDeliveryServiceTest {
 
         assertEquals("Meet at minecraft:overworld -12/64/345 on alpha or "
                 + "minecraft:overworld -12/64/345 on alpha", plain(received.get()));
+    }
+
+    private static void deliverBroadcast(MentionViewer sender, String content, MentionViewer... viewers) {
+        deliverBroadcast(new AppConfig(), sender, content, viewers);
+    }
+
+    private static void deliverBroadcast(
+            AppConfig config, MentionViewer sender, String content, MentionViewer... viewers
+    ) {
+        List<Player> players = Arrays.stream(viewers).map(MentionViewer::player).toList();
+        ProxyServer proxy = (ProxyServer) Proxy.newProxyInstance(
+                ProxyServer.class.getClassLoader(), new Class<?>[]{ProxyServer.class},
+                (ignored, method, arguments) -> method.getName().equals("getAllPlayers")
+                        ? players : defaultValue(method.getReturnType()));
+        config.formats.broadcast = "<gray><message></gray>";
+        config.mentions.highlightFormat = "<gold><mention></gold>";
+        ChannelRegistry channels = new ChannelRegistry(List.of(new ChannelDefinition(
+                "global", "Global", ChannelScope.GLOBAL,
+                "send", "receive", "bypass", List.of("g"), "<message>")));
+        VelocityDeliveryService delivery = new VelocityDeliveryService(
+                proxy, channels, null, config.formats, config.notifications,
+                config.mentions, config.itemLinks, config.coordinates, new PlayerFormattingService(),
+                null, null, 50, Duration.ofSeconds(30));
+        delivery.deliver(new ApprovedMessage(
+                UUID.randomUUID(), Instant.now(), RouteKind.BROADCAST,
+                "broadcast", "Broadcast", "broadcast", ChannelScope.GLOBAL,
+                sender.id(), sender.username(), "survival", "", "", content, Set.of(), null, Set.of()));
+    }
+
+    private record MentionViewer(String username, UUID id, AtomicReference<Component> received, AtomicInteger sounds) {
+        private MentionViewer(String username) {
+            this(username, UUID.randomUUID(), new AtomicReference<>(), new AtomicInteger());
+        }
+
+        private Player player() {
+            return (Player) Proxy.newProxyInstance(
+                    Player.class.getClassLoader(), new Class<?>[]{Player.class},
+                    (ignored, method, arguments) -> switch (method.getName()) {
+                        case "getUniqueId" -> id;
+                        case "getUsername" -> username;
+                        case "sendMessage" -> {
+                            received.set((Component) arguments[0]);
+                            yield null;
+                        }
+                        case "playSound" -> {
+                            if (arguments[0] instanceof Sound) {
+                                sounds.incrementAndGet();
+                            }
+                            yield null;
+                        }
+                        default -> defaultValue(method.getReturnType());
+                    });
+        }
     }
 
     private static Player playerOnServer(

@@ -32,7 +32,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -42,8 +41,15 @@ import java.util.regex.Pattern;
 public final class VelocityDeliveryService {
     private static final Pattern URL = Pattern.compile("(?i)\\b(?:https?://|www\\.)[^\\s<>]+");
 
+    private record MentionSettings(AppConfig.Mentions config, MentionMatcher matcher) {
+        private MentionSettings(AppConfig.Mentions config) {
+            this(config, new MentionMatcher(config.prefix));
+        }
+    }
+
     private record PreparedMessage(Component content, Component prefix, Component suffix,
-                                   MessagePlaceholders placeholders) {
+                                   MessagePlaceholders placeholders, MentionSettings mentions,
+                                   List<Integer> mentionNameStarts) {
     }
 
     private final ProxyServer proxy;
@@ -51,7 +57,7 @@ public final class VelocityDeliveryService {
     private final BiPredicate<Player, String> hasPermission;
     private volatile AppConfig.Formats formats;
     private volatile AppConfig.Notifications notifications;
-    private volatile AppConfig.Mentions mentions;
+    private volatile MentionSettings mentions;
     private volatile AppConfig.ItemLinks itemLinks;
     private volatile AppConfig.Coordinates coordinates;
     private final PlayerFormattingService playerFormatting;
@@ -83,7 +89,7 @@ public final class VelocityDeliveryService {
         this.hasPermission = hasPermission;
         this.formats = formats;
         this.notifications = notifications;
-        this.mentions = mentions;
+        this.mentions = new MentionSettings(mentions);
         this.itemLinks = itemLinks;
         this.coordinates = coordinates;
         this.playerFormatting = playerFormatting;
@@ -106,7 +112,7 @@ public final class VelocityDeliveryService {
         this.channels = channels;
         this.formats = formats;
         this.notifications = notifications;
-        this.mentions = mentions;
+        this.mentions = new MentionSettings(mentions);
         this.itemLinks = itemLinks;
         this.coordinates = coordinates;
         this.clearLines = clearLines;
@@ -342,8 +348,12 @@ public final class VelocityDeliveryService {
                 content, message.findCoordinates().orElse(null), message.senderServerId());
         content = linkify(content);
         content = placeholders.replaceInPlayerChat(content);
+        MentionSettings mentionSettings = mentions;
+        List<Integer> nameStarts = mentionSettings.config().enabled
+                ? mentionSettings.matcher().findNameStarts(message.content()) : List.of();
         return new PreparedMessage(
-                content, trustedMeta(message.senderPrefix()), trustedMeta(message.senderSuffix()), placeholders);
+                content, trustedMeta(message.senderPrefix()), trustedMeta(message.senderSuffix()), placeholders,
+                mentionSettings, nameStarts);
     }
 
     private Component renderTemplate(
@@ -353,15 +363,14 @@ public final class VelocityDeliveryService {
             PreparedMessage prepared,
             Map<String, Component> rendered
     ) {
-        AppConfig.Mentions mentionConfig = mentions;
-        boolean viewerSpecific = mentionConfig.enabled
-                && message.content().toLowerCase(Locale.ROOT)
-                .contains(mentionConfig.prefix.toLowerCase(Locale.ROOT));
-        if (!viewerSpecific) {
+        Component baseContent = prepared.content();
+        Component content = !prepared.mentionNameStarts().isEmpty()
+                ? mention(message, viewer, prepared)
+                : baseContent;
+        if (content == baseContent) {
             return rendered.computeIfAbsent(template,
-                    ignored -> deserializeTemplate(template, message, prepared.content(), prepared));
+                    ignored -> deserializeTemplate(template, message, baseContent, prepared));
         }
-        Component content = mention(prepared.content(), message, viewer);
         return deserializeTemplate(template, message, content, prepared);
     }
 
@@ -447,16 +456,15 @@ public final class VelocityDeliveryService {
                 .orElse(false);
     }
 
-    private Component mention(Component input, ApprovedMessage message, Player viewer) {
-        if (!mentions.enabled || viewer.getUniqueId().equals(message.senderId())) {
-            return input;
+    private Component mention(ApprovedMessage message, Player viewer, PreparedMessage prepared) {
+        if (viewer.getUniqueId().equals(message.senderId())) {
+            return prepared.content();
         }
-        Pattern mentionPattern = Pattern.compile(
-                "(?i)(?<![A-Za-z0-9_])" + Pattern.quote(mentions.prefix + viewer.getUsername())
-                        + "(?![A-Za-z0-9_])");
-        if (!mentionPattern.matcher(message.content()).find()) {
-            return input;
+        String username = viewer.getUsername();
+        if (!MentionMatcher.matchesName(message.content(), prepared.mentionNameStarts(), username)) {
+            return prepared.content();
         }
+        AppConfig.Mentions mentions = prepared.mentions().config();
         if (mentions.playSound) {
             try {
                 viewer.playSound(Sound.sound(
@@ -466,8 +474,8 @@ public final class VelocityDeliveryService {
                 // Invalid sound identifiers are handled as a silent mention.
             }
         }
-        return input.replaceText(TextReplacementConfig.builder()
-                .match(mentionPattern)
+        return prepared.content().replaceText(TextReplacementConfig.builder()
+                .match(prepared.mentions().matcher().highlightPattern(username))
                 .replacement((match, builder) -> {
                     try {
                         return miniMessage.deserialize(mentions.highlightFormat,

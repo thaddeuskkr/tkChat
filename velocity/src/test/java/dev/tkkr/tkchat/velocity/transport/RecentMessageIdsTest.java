@@ -6,7 +6,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -36,6 +41,40 @@ class RecentMessageIdsTest {
         assertTrue(ids.first(message));
         clock.advance(Duration.ofSeconds(6));
         assertTrue(ids.first(message));
+    }
+
+    @Test
+    void expiresAllIdsAfterConcurrentEvictions() throws Exception {
+        MutableClock clock = new MutableClock(Instant.EPOCH);
+        RecentMessageIds ids = new RecentMessageIds(Duration.ofSeconds(5), clock, 32);
+        int workers = 8;
+        int messagesPerWorker = 1_000;
+        CountDownLatch start = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(workers)) {
+            List<Future<?>> tasks = new ArrayList<>();
+            for (int worker = 0; worker < workers; worker++) {
+                int sender = worker;
+                tasks.add(executor.submit(() -> {
+                    start.await();
+                    for (int message = 0; message < messagesPerWorker; message++) {
+                        assertTrue(ids.first(new UUID(sender, message)));
+                    }
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (Future<?> task : tasks) {
+                task.get();
+            }
+        }
+
+        clock.advance(Duration.ofSeconds(6));
+        for (int worker = 0; worker < workers; worker++) {
+            for (int message = 0; message < messagesPerWorker; message++) {
+                UUID id = new UUID(worker, message);
+                assertTrue(ids.first(id), () -> "Expired ID was still present: " + id);
+            }
+        }
     }
 
     private static final class MutableClock extends Clock {
