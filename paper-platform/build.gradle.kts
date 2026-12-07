@@ -144,6 +144,13 @@ tasks {
     }
 }
 
+extra["modrinthProjectDependencies"] = mapOf("optional" to buildList {
+    addAll(listOf("signedvelocity", "placeholderapi"))
+    if (target.minimumApiVersion != "26.3") {
+        add("miniplaceholders")
+    }
+})
+
 modrinth {
     token.set(providers.environmentVariable("MODRINTH_TOKEN"))
     projectId.set(providers.environmentVariable("MODRINTH_PROJECT_ID"))
@@ -156,11 +163,4 @@ modrinth {
     gameVersions.addAll(target.gameVersions)
     detectLoaders.set(false)
     loaders.addAll("paper", "purpur")
-    dependencies {
-        optional.project("signedvelocity")
-        optional.project("placeholderapi")
-        if (target.minimumApiVersion != "26.3") {
-            optional.project("miniplaceholders")
-        }
-    }
 }

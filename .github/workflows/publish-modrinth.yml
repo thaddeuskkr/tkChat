@@ -6,27 +6,29 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Build, release, and publish
+  plan:
+    name: Check release version
     runs-on: ubuntu-latest
-    environment: modrinth
-    env:
-      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-      MODRINTH_PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
-      MODRINTH_VERSION_TYPE: release
+    outputs:
+      changed: ${{ steps.version.outputs.changed }}
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      matrix: ${{ steps.targets.outputs.matrix }}
+      release_projects: ${{ steps.targets.outputs.release_projects }}
 
     steps:
       - name: Check out the complete repository history
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Detect a project version change
         id: version
@@ -73,19 +75,132 @@ jobs:
           echo "tag=$release_tag" >> "$GITHUB_OUTPUT"
           echo "projectVersion changed from ${previous_version:-<unset>} to $current_version."
 
-      - name: Set up Java 25
+      - name: Generate the build matrix
         if: steps.version.outputs.changed == 'true'
+        id: targets
+        run: python3 .github/scripts/release_matrix.py
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: plan
+    if: needs.plan.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 25
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '25'
 
       - name: Set up Gradle
-        if: steps.version.outputs.changed == 'true'
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Verify targets and stage release files
+        shell: bash
+        env:
+          BUILD_PROJECTS: ${{ matrix.projects }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          set -euo pipefail
+          read -r -a projects <<< "$BUILD_PROJECTS"
+          tasks=(verifyReleaseVersion)
+          for project in "${projects[@]}"; do
+            tasks+=("$project:check")
+            if [[ "$project" != :core && "$project" != *-rc-* ]]; then
+              tasks+=("$project:stageReleaseArtifact")
+            fi
+          done
+          ./gradlew "${tasks[@]}" -PreleaseBuildProjects="$BUILD_PROJECTS" --no-daemon
+
+      - name: Upload release files
+        if: matrix.upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.name }}
+          path: build/ci-release/
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+
+  release:
+    name: Publish tested release jars
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    environment: modrinth
+    env:
+      RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.plan.outputs.version }}
+      MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+      MODRINTH_PROJECT_ID: ${{ vars.MODRINTH_PROJECT_ID }}
+      MODRINTH_VERSION_TYPE: release
+
+    steps:
+      - name: Check out the complete repository history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download tested release files
+        uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: build/ci-release/
+          merge-multiple: true
+
+      - name: Collect the release jars
+        shell: bash
+        env:
+          RELEASE_PROJECTS: ${{ needs.plan.outputs.release_projects }}
+        run: |
+          set -euo pipefail
+          release_directory="build/releases/$RELEASE_VERSION"
+          mkdir -p "$release_directory"
+          shopt -s nullglob
+          read -r -a projects <<< "$RELEASE_PROJECTS"
+          all_jars=(build/ci-release/*/*.jar)
+          if [[ "${#all_jars[@]}" -ne "${#projects[@]}" ]]; then
+            echo "Expected ${#projects[@]} release jars, found ${#all_jars[@]}." >&2
+            exit 1
+          fi
+          for project in "${projects[@]}"; do
+            stage="build/ci-release/$project"
+            jars=("$stage/"*.jar)
+            if [[ ! -f "$stage/modrinth.properties" || "${#jars[@]}" -ne 1 ]]; then
+              echo "Expected one release jar and Modrinth metadata for $project." >&2
+              exit 1
+            fi
+            jar="${jars[0]}"
+            filename="${jar##*/}"
+            if [[ "$filename" != tkChat-*"-$RELEASE_VERSION.jar" || -e "$release_directory/$filename" ]]; then
+              echo "Unexpected or duplicate release jar $filename." >&2
+              exit 1
+            fi
+            cp "$jar" "$release_directory/$filename"
+          done
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+
       - name: Check Modrinth configuration
-        if: steps.version.outputs.changed == 'true'
         shell: bash
         run: |
           if [[ -z "$MODRINTH_TOKEN" ]]; then
@@ -97,18 +212,9 @@ jobs:
             exit 1
           fi
 
-      - name: Build and test every artifact
-        if: steps.version.outputs.changed == 'true'
-        env:
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-        run: ./gradlew verifyReleaseVersion test releaseArtifacts --no-daemon
-
       - name: Generate the release changelog
-        if: steps.version.outputs.changed == 'true'
         id: changelog
         shell: bash
-        env:
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
 
@@ -151,30 +257,19 @@ jobs:
           } >> "$GITHUB_ENV"
           echo "file=$changelog_file" >> "$GITHUB_OUTPUT"
 
-      - name: Publish every artifact to Modrinth
-        if: steps.version.outputs.changed == 'true'
-        env:
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-        run: ./gradlew publishModrinth --no-daemon --no-parallel --no-configuration-cache
+      - name: Publish tested jars to Modrinth
+        run: ./gradlew publishModrinth -PprebuiltReleaseDir=build/ci-release --no-daemon --no-parallel --no-configuration-cache
 
       - name: Create the GitHub release
-        if: steps.version.outputs.changed == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ steps.version.outputs.tag }}
-          RELEASE_VERSION: ${{ steps.version.outputs.version }}
           CHANGELOG_FILE: ${{ steps.changelog.outputs.file }}
         run: |
           set -euo pipefail
 
           release_directory="build/releases/$RELEASE_VERSION"
           mapfile -t artifacts < <(find "$release_directory" -maxdepth 1 -type f -name '*.jar' | sort)
-          if [[ "${#artifacts[@]}" -ne 21 ]]; then
-            echo "Expected 21 release jars, found ${#artifacts[@]}." >&2
-            exit 1
-          fi
-
           gh release create "$RELEASE_TAG" "${artifacts[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \

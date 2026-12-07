@@ -10,8 +10,8 @@ consumed before tkChat suppresses delivery. This catches an early `ALLOW_CHAT_ME
 that would otherwise strand decisions. It does not replace a gameplay test with real SignedVelocity
 and authenticated clients. The override and probe are never included in release jars.
 
-Run all four targets with:
+Run all Fabric targets, including the 26.4 RC 1 preview, with:
 
 ```sh
-./gradlew :fabric-1-21:test :fabric-26-1:test :fabric-26-2:test :fabric-26-3:test
+./gradlew :fabric-1-21:test :fabric-26-1:test :fabric-26-2:test :fabric-26-3:test :fabric-26-4-rc-1:test
 ```

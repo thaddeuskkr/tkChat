@@ -39,7 +39,8 @@ a general SignedVelocity replacement for other proxy-integrated mods.
 | Fabric 26.1-26.1.2 | `tkChat-Fabric-26.1.x-<version>.jar` | 25+ | Fabric Loader 0.19.0+ and a matching Fabric API |
 | Fabric 26.2 | `tkChat-Fabric-26.2-<version>.jar` | 25+ | Fabric Loader 0.19.0+ and a matching Fabric API |
 | Fabric 26.3 | `tkChat-Fabric-26.3-<version>.jar` | 25+ | Fabric Loader 0.19.5+ and Fabric API 0.161.0+26.3 or newer for 26.3 |
-| Forge 1.20-1.20.4 | `tkChat-Forge-<Minecraft version>-<version>.jar` | 17+ | Use the exact matching jar and Proxy Compatible Forge; Forge did not publish 1.20.5 |
+| Forge 1.20-1.20.1 | `tkChat-Forge-1.20-1.20.1-<version>.jar` | 17+ | Forge 46-47 and Proxy Compatible Forge |
+| Forge 1.20.2-1.20.4 | `tkChat-Forge-1.20.2-1.20.4-<version>.jar` | 17+ | Forge 48-49 and Proxy Compatible Forge |
 | Forge 1.20.6 | `tkChat-Forge-1.20.6-<version>.jar` | 21+ | Forge 50 and Proxy Compatible Forge |
 | Forge 1.21, 1.21.1, 1.21.3-1.21.5 | `tkChat-Forge-1.21-1.21.5-<version>.jar` | 21+ | Forge 51-55 and Proxy Compatible Forge; Forge did not publish 1.21.2 |
 | Forge 1.21.6-1.21.10 | `tkChat-Forge-1.21.6-1.21.10-<version>.jar` | 21+ | Forge 56-60 and Proxy Compatible Forge |
@@ -48,11 +49,27 @@ a general SignedVelocity replacement for other proxy-integrated mods.
 | Forge 26.2 | `tkChat-Forge-26.2-<version>.jar` | 25+ | Forge 65 and Proxy Compatible Forge |
 | Forge 26.3 | `tkChat-Forge-26.3-<version>.jar` | 25+ | Forge 66 and Proxy Compatible Forge |
 
+Forge did not publish a build for Minecraft 1.20.5.
+
 Some SignedVelocity 26.x builds require Fabric Loader 0.19.3, which then becomes the effective minimum.
 
 Forge 26.3 startup has been checked with Proxy Compatible Forge 1.3.1. Its
 [upstream support list](https://github.com/adde0109/Proxy-Compatible-Forge#supported-versionsplatforms)
 currently ends at 26.2; authenticated forwarding on 26.3 has not yet been verified end to end.
+
+### Minecraft 26.4 Release Candidate 1
+
+Build and test the Fabric preview with Java 25. The server needs Fabric Loader 0.20.1 or newer and
+Fabric API 0.169.1+26.4 or newer for RC 1.
+
+```sh
+./gradlew :fabric-26-4-rc-1:test :fabric-26-4-rc-1:jar
+```
+
+The jar is `fabric-targets/fabric-26-4-rc-1/build/libs/tkChat-Fabric-26.4-rc-1-<version>.jar`.
+It targets RC 1 exactly and is available as a local build. The bridge starts with SignedVelocity 1.5.0.
+FabricProxy-Lite 2.12.0 fails at startup on RC 1 because its login mixin targets a field that changed.
+Use this preview for backend testing.
 
 ## Installation
 

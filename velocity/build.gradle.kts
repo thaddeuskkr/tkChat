@@ -111,6 +111,11 @@ tasks {
     }
 }
 
+extra["modrinthProjectDependencies"] = mapOf(
+    "required" to listOf("luckperms", "libertybans"),
+    "optional" to listOf("signedvelocity", "miniplaceholders")
+)
+
 modrinth {
     token.set(providers.environmentVariable("MODRINTH_TOKEN"))
     projectId.set(providers.environmentVariable("MODRINTH_PROJECT_ID"))
@@ -127,10 +132,4 @@ modrinth {
     )
     detectLoaders.set(false)
     loaders.add("velocity")
-    dependencies {
-        required.project("luckperms")
-        required.project("libertybans")
-        optional.project("signedvelocity")
-        optional.project("miniplaceholders")
-    }
 }

@@ -23,65 +23,26 @@ data class ForgeTarget(
 )
 
 val targets = mapOf(
-    "forge-1.20" to ForgeTarget(
+    "forge-1.20-1.20.1" to ForgeTarget(
         compileMinecraftVersion = "1.20",
         compileForgeVersion = "46.0.14",
-        versionLabel = "1.20",
-        minecraftVersionRange = "[1.20,1.20.1)",
-        forgeVersionRange = "[46,47)",
-        supportedMinecraftVersions = listOf("1.20"),
+        versionLabel = "1.20-1.20.1",
+        minecraftVersionRange = "[1.20,1.20.2)",
+        forgeVersionRange = "[46,48)",
+        supportedMinecraftVersions = listOf("1.20", "1.20.1"),
         javaVersion = 17,
         eventSources = "forge-platform/src/network_events/java",
         minecraftSources = "forge-platform/src/network_payload/java",
         mixinSources = "forge-platform/src/srg_mixin/java",
         legacyRuntimeMappings = true
     ),
-    "forge-1.20.1" to ForgeTarget(
-        compileMinecraftVersion = "1.20.1",
-        compileForgeVersion = "47.0.0",
-        versionLabel = "1.20.1",
-        minecraftVersionRange = "[1.20.1,1.20.2)",
-        forgeVersionRange = "[47,48)",
-        supportedMinecraftVersions = listOf("1.20.1"),
-        javaVersion = 17,
-        eventSources = "forge-platform/src/network_events/java",
-        minecraftSources = "forge-platform/src/network_payload/java",
-        mixinSources = "forge-platform/src/srg_mixin/java",
-        legacyRuntimeMappings = true
-    ),
-    "forge-1.20.2" to ForgeTarget(
+    "forge-1.20.2-1.20.4" to ForgeTarget(
         compileMinecraftVersion = "1.20.2",
         compileForgeVersion = "48.0.0",
-        versionLabel = "1.20.2",
-        minecraftVersionRange = "[1.20.2,1.20.3)",
-        forgeVersionRange = "[48,49)",
-        supportedMinecraftVersions = listOf("1.20.2"),
-        javaVersion = 17,
-        eventSources = "forge-platform/src/legacy_events/java",
-        minecraftSources = "forge-platform/src/discarded_payload/java",
-        mixinSources = "forge-platform/src/srg_mixin/java",
-        legacyRuntimeMappings = true
-    ),
-    "forge-1.20.3" to ForgeTarget(
-        compileMinecraftVersion = "1.20.3",
-        compileForgeVersion = "49.0.1",
-        versionLabel = "1.20.3",
-        minecraftVersionRange = "[1.20.3,1.20.4)",
-        forgeVersionRange = "[49.0.1,49.0.3)",
-        supportedMinecraftVersions = listOf("1.20.3"),
-        javaVersion = 17,
-        eventSources = "forge-platform/src/legacy_events/java",
-        minecraftSources = "forge-platform/src/discarded_payload/java",
-        mixinSources = "forge-platform/src/srg_mixin/java",
-        legacyRuntimeMappings = true
-    ),
-    "forge-1.20.4" to ForgeTarget(
-        compileMinecraftVersion = "1.20.4",
-        compileForgeVersion = "49.0.3",
-        versionLabel = "1.20.4",
-        minecraftVersionRange = "[1.20.4,1.20.5)",
-        forgeVersionRange = "[49.0.3,50)",
-        supportedMinecraftVersions = listOf("1.20.4"),
+        versionLabel = "1.20.2-1.20.4",
+        minecraftVersionRange = "[1.20.2,1.20.5)",
+        forgeVersionRange = "[48,50)",
+        supportedMinecraftVersions = listOf("1.20.2", "1.20.3", "1.20.4"),
         javaVersion = 17,
         eventSources = "forge-platform/src/legacy_events/java",
         minecraftSources = "forge-platform/src/discarded_payload/java",
@@ -294,6 +255,8 @@ tasks {
     }
 }
 
+extra["modrinthProjectDependencies"] = mapOf("required" to listOf("proxy-compatible-forge"))
+
 modrinth {
     token.set(providers.environmentVariable("MODRINTH_TOKEN"))
     projectId.set(providers.environmentVariable("MODRINTH_PROJECT_ID"))
@@ -306,7 +269,4 @@ modrinth {
     gameVersions.addAll(target.supportedMinecraftVersions)
     detectLoaders.set(false)
     loaders.add("forge")
-    dependencies {
-        required.project("proxy-compatible-forge")
-    }
 }

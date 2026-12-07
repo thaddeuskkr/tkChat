@@ -90,11 +90,9 @@ and the 1.20.6/1.21 targets for Java 21.
 | Fabric 26.1.x | Minecraft 26.1 modern source set | 26.1-26.1.2 | `:fabric-26-1:jar` |
 | Fabric 26.2 | Minecraft 26.2 modern source set | 26.2 | `:fabric-26-2:jar` |
 | Fabric 26.3 | Minecraft 26.3 modern source set | 26.3 | `:fabric-26-3:jar` |
-| Forge 1.20 | Forge 46.0.14 / Minecraft 1.20 | 1.20 | `:forge-1.20:releaseJar` |
-| Forge 1.20.1 | Forge 47.0.0 / Minecraft 1.20.1 | 1.20.1 | `:forge-1.20.1:releaseJar` |
-| Forge 1.20.2 | Forge 48.0.0 / Minecraft 1.20.2 | 1.20.2 | `:forge-1.20.2:releaseJar` |
-| Forge 1.20.3 | Forge 49.0.1 / Minecraft 1.20.3 | 1.20.3 | `:forge-1.20.3:releaseJar` |
-| Forge 1.20.4 | Forge 49.0.3 / Minecraft 1.20.4 | 1.20.4 | `:forge-1.20.4:releaseJar` |
+| Fabric 26.4 RC 1 (preview) | Minecraft 26.4 RC 1 modern source set | 26.4-rc-1 | `:fabric-26-4-rc-1:jar` |
+| Forge 1.20-1.20.1 | Forge 46.0.14 / Minecraft 1.20 | 1.20, 1.20.1 | `:forge-1.20-1.20.1:releaseJar` |
+| Forge 1.20.2-1.20.4 | Forge 48.0.0 / Minecraft 1.20.2 | 1.20.2-1.20.4 | `:forge-1.20.2-1.20.4:releaseJar` |
 | Forge 1.20.6 | Forge 50.0.0 / Minecraft 1.20.6 | 1.20.6 | `:forge-1.20.6:releaseJar` |
 | Forge 1.21-1.21.5 | Forge 51.0.33 / Minecraft 1.21 | 1.21, 1.21.1, 1.21.3-1.21.5 | `:forge-1.21-legacy:jar` |
 | Forge 1.21.6-1.21.10 | Forge 56.0.9 / Minecraft 1.21.6 | 1.21.6-1.21.10 | `:forge-1.21-modern:jar` |
@@ -106,16 +104,20 @@ and the 1.20.6/1.21 targets for Java 21.
 Minecraft 26.3 connections require Velocity 4.2.0 or newer. The plugin still compiles against the
 Velocity 4.1 API for compatibility with older networks. Fabric 26.3 requires Loader 0.19.5+ and
 Fabric API 0.161.0+26.3 or newer for 26.3; keep the earlier Fabric targets' minimums unchanged.
+The Fabric 26.4 RC 1 preview uses Loader 0.20.1 and API 0.169.1+26.4 and shares the modern bridge.
+Fabric Loader normalizes the Minecraft version to `26.4-rc.1`, which `fabric.mod.json` matches
+exactly. The preview is built locally and runs in `check`. Release collection and Modrinth publication
+exclude release candidates.
 
 Paper did not publish an exact 26.1 server/API artifact, so never advertise the Paper 26.1.x jar for
 exact 26.1. Compile shared family bridges against the oldest supported API and retain compatibility
 checks that prevent accidental use of newer methods.
 
-Forge has no 1.20.5 or 1.21.2 release. Forge 1.20-1.20.4 artifacts must be built per Minecraft release
-and renamed from official development mappings to Forge's SRG runtime mappings; publish `releaseJar`,
-never the `-dev` jar. Forge's custom-payload API changed at 1.20.2, its event bus changed at 1.21.6,
-and Minecraft's resource identifier API
-changed at 1.21.11; keep those source families separate. Forge 61.0.0 userdev currently fails source
+Forge has no 1.20.5 or 1.21.2 release. The Forge 1.20-1.20.1 and 1.20.2-1.20.4 jars each build
+against the oldest supported release and use Forge's SRG runtime mappings. Publish the renamed
+`releaseJar` output for these families. Keep the source families split where the custom-payload API
+changed at 1.20.2, the event bus changed at 1.21.6, and Minecraft's resource identifier API changed
+at 1.21.11. Forge 61.0.0 userdev currently fails source
 remapping because of an upstream `Doubles` ambiguity, so the 1.21.11 bridge compiles against the compatible
 Forge 62 named API surface while emitting Java 21 bytecode and exact Forge 61/Minecraft 1.21.11 metadata.
 Forge 1.20.6 and newer use official runtime names, so those artifacts must not be reobfuscated.
@@ -138,7 +140,8 @@ Use the wrapper. Useful focused commands are:
 ./gradlew :core:test :velocity:test
 ./gradlew :velocity:shadowJar :paper-1.21:jar :paper-26.1:jar :paper-26.2:jar :paper-26.3:jar
 ./gradlew :fabric-1-21:remapJar :fabric-26-1:jar :fabric-26-2:jar :fabric-26-3:jar
-./gradlew :forge-1.20:releaseJar :forge-1.20.1:releaseJar :forge-1.20.2:releaseJar :forge-1.20.3:releaseJar :forge-1.20.4:releaseJar :forge-1.20.6:releaseJar
+./gradlew :fabric-26-4-rc-1:test :fabric-26-4-rc-1:jar
+./gradlew :forge-1.20-1.20.1:releaseJar :forge-1.20.2-1.20.4:releaseJar :forge-1.20.6:releaseJar
 ./gradlew :forge-1.21-legacy:jar :forge-1.21-modern:jar :forge-1.21.11:jar :forge-26.1:jar :forge-26.2:jar :forge-26.3:jar
 ```
 
@@ -148,7 +151,7 @@ Before handing off a release-affecting change, run:
 ./gradlew check releaseArtifacts --no-daemon
 ```
 
-`releaseArtifacts` must place exactly twenty-one deployable jars in `build/releases/<version>/`. Exclude
+`releaseArtifacts` places one deployable jar per release target in `build/releases/<version>/`, excluding
 development and sources jars. For platform-sensitive work, also inspect generated metadata and perform
 a realistic backend/proxy startup or gameplay smoke test when feasible; compilation alone is insufficient.
 
@@ -185,8 +188,11 @@ lifecycle-message mixin must be tested in a real dedicated-server startup, not o
   metadata must all contain it.
 - Bump the version for runtime, configuration, compatibility, or artifact changes. Documentation-only and
   release-workflow-only changes do not require a plugin version bump.
-- `.github/workflows/publish-modrinth.yml` builds and tests the complete matrix, verifies the version, creates
-  the GitHub tag/release, and publishes platform-specific Modrinth entries.
+- Register backend projects in `gradle/platform-targets.json`. Gradle settings and the parallel release
+  workflow read the same manifest. The workflow gives every Forge target its own job and groups Paper
+  and Fabric targets by Minecraft major version. Release candidates run checks and stay outside publication.
+- Each release target stages its jar and Modrinth metadata. The publishing job verifies one artifact
+  per release target and uses those artifacts for both Modrinth and the GitHub tag and release.
 - Release changelogs come from commit subjects since the prior version tag and are shared by GitHub and
   Modrinth.
 - `MODRINTH_TOKEN` and `MODRINTH_PROJECT_ID` are supplied by the GitHub `modrinth` environment. Never commit

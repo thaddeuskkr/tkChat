@@ -1,7 +1,13 @@
+import com.modrinth.minotaur.ModrinthExtension
+import com.modrinth.minotaur.dependencies.ModDependency
 import org.gradle.api.DefaultTask
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
+import java.util.Properties
 
 plugins {
     java
@@ -27,6 +33,23 @@ abstract class VerifyReleaseVersion : DefaultTask() {
                 "Release tag $tag does not match projectVersion ${expectedVersion.get()}"
             }
         }
+    }
+}
+
+abstract class WriteReleaseMetadata : DefaultTask() {
+    @get:Input
+    abstract val metadata: MapProperty<String, String>
+
+    @get:OutputFile
+    abstract val destination: RegularFileProperty
+
+    @TaskAction
+    fun write() {
+        val output = destination.get().asFile
+        output.parentFile.mkdirs()
+        val properties = Properties()
+        properties.putAll(metadata.get())
+        output.outputStream().use { properties.store(it, null) }
     }
 }
 
@@ -57,26 +80,63 @@ subprojects {
     }
 }
 
+val prebuiltRelease = providers.gradleProperty("prebuiltReleaseDir").isPresent
+val ciReleaseDirectory = layout.buildDirectory.dir("ci-release")
+
+fun releaseJarTask(projectName: String): String? = when {
+    projectName == "velocity" -> "shadowJar"
+    projectName.startsWith("paper-") || projectName.startsWith("fabric-26-") -> "jar"
+    projectName.startsWith("fabric-") -> "remapJar"
+    projectName.startsWith("forge-") -> "releaseJar"
+    else -> null
+}
+
+if (!prebuiltRelease) {
+    subprojects {
+        if (!name.contains("-rc-")) {
+            plugins.withId("com.modrinth.minotaur") {
+                val modrinth = extensions.getByType<ModrinthExtension>()
+                afterEvaluate {
+                    @Suppress("UNCHECKED_CAST")
+                    val dependencies = extra["modrinthProjectDependencies"] as Map<String, List<String>>
+                    modrinth.dependencies.addAll(dependencies.flatMap { (type, ids) ->
+                        ids.map { ModDependency(it, type) }
+                    })
+
+                    val releaseMetadata = tasks.register<WriteReleaseMetadata>("writeReleaseMetadata") {
+                        metadata.put("file", modrinth.file.map { it.asFile.name })
+                        metadata.put("versionNumber", modrinth.versionNumber)
+                        metadata.put("versionName", modrinth.versionName)
+                        metadata.put("gameVersions", modrinth.gameVersions.map { it.joinToString(",") })
+                        metadata.put("loaders", modrinth.loaders.map { it.joinToString(",") })
+                        metadata.putAll(dependencies.mapKeys { (type, _) -> "dependency.$type" }
+                            .mapValues { (_, ids) -> ids.joinToString(",") })
+                        destination.set(layout.buildDirectory.file("release-metadata/modrinth.properties"))
+                    }
+                    val targetName = name
+                    val targetDirectory = ciReleaseDirectory.map { it.dir(targetName) }
+                    tasks.register<Sync>("stageReleaseArtifact") {
+                        dependsOn(requireNotNull(releaseJarTask(targetName)))
+                        from(modrinth.file)
+                        from(releaseMetadata.flatMap { it.destination })
+                        into(targetDirectory)
+                    }
+                }
+            }
+        }
+    }
+}
+
+val releaseProjects = subprojects.filterNot { it.name.contains("-rc-") }
+
 tasks.register<Sync>("releaseArtifacts") {
     group = "build"
-    description = "Builds every deployable Velocity, Paper, Fabric, and Forge artifact."
-    dependsOn(":velocity:shadowJar")
-    dependsOn(subprojects.filter { it.name.startsWith("paper-") }.map { "${it.path}:jar" })
+    description = "Builds the Velocity, Paper, Fabric, and Forge release jars."
     dependsOn(gradle.includedBuilds.map { it.task(":build") })
-    dependsOn(
-        subprojects
-            .filter { it.name.startsWith("fabric-") }
-            .map { project ->
-                val task = if (project.name.startsWith("fabric-26-")) "jar" else "remapJar"
-                "${project.path}:$task"
-            }
-    )
-    dependsOn(
-        subprojects
-            .filter { it.name.startsWith("forge-") }
-            .map { project -> "${project.path}:releaseJar" }
-    )
-    from(subprojects.map { it.layout.buildDirectory.dir("libs") })
+    dependsOn(releaseProjects.mapNotNull { project ->
+        releaseJarTask(project.name)?.let { "${project.path}:$it" }
+    })
+    from(releaseProjects.map { it.layout.buildDirectory.dir("libs") })
     include("tkChat-*-${project.version}.jar")
     exclude("*-dev.jar", "*-sources.jar")
     into(layout.buildDirectory.dir("releases/${project.version}"))
@@ -91,10 +151,10 @@ tasks.register<VerifyReleaseVersion>("verifyReleaseVersion") {
 
 tasks.register("publishModrinth") {
     group = "publishing"
-    description = "Publishes every Velocity, Paper, Fabric, and Forge release jar to Modrinth."
+    description = "Publishes the Velocity, Paper, Fabric, and Forge release jars to Modrinth."
     dependsOn("verifyReleaseVersion")
     dependsOn(
-        subprojects
+        releaseProjects
             .filter { project ->
                 project.name == "velocity"
                         || project.name.startsWith("paper-")

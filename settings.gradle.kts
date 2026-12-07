@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 pluginManagement {
     repositories {
         gradlePluginPortal()
@@ -25,49 +27,37 @@ dependencyResolutionManagement {
 
 plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
-    id("fabric-loom") version "1.17.16"
+    id("fabric-loom") version "1.19.7"
 }
 
 rootProject.name = "tkChat"
 
-include("core", "velocity")
+val prebuiltRelease = providers.gradleProperty("prebuiltReleaseDir").isPresent
+val releaseBuildProjects = providers.gradleProperty("releaseBuildProjects").orNull
+    ?.split(' ')?.map { it.removePrefix(":") }?.toSet()
+fun buildsTarget(name: String) = releaseBuildProjects == null || name in releaseBuildProjects
 
-val paperTargets = listOf("1.21", "26.1", "26.2", "26.3")
+include(listOf("core", "velocity").filter(::buildsTarget))
 
-paperTargets.forEach { targetFamily ->
-    val projectName = "paper-$targetFamily"
-    include(projectName)
-    project(":$projectName").projectDir = file("paper-targets/$projectName")
-    project(":$projectName").buildFileName = "../../paper-platform/build.gradle.kts"
+val targetManifest = providers.fileContents(layout.settingsDirectory.file("gradle/platform-targets.json")).asText.get()
+val platformTargets = JsonSlurper().parseText(targetManifest) as Map<*, *>
+
+platformTargets.forEach { (platform, targets) ->
+    (targets as List<*>).map { it as String }
+        .filter(::buildsTarget)
+        .filterNot { prebuiltRelease && it.contains("-rc-") }
+        .forEach { target ->
+            include(target)
+            project(":$target").apply {
+                projectDir = file("$platform-targets/$target")
+                buildFileName = "../../$platform-platform/build.gradle.kts"
+            }
+        }
 }
 
-val fabricTargets = listOf("1.21", "26.1", "26.2", "26.3")
-
-fabricTargets.forEach { minecraftVersion ->
-    val projectName = "fabric-${minecraftVersion.replace('.', '-')}"
-    include(projectName)
-    project(":$projectName").projectDir = file("fabric-targets/$projectName")
-    project(":$projectName").buildFileName = "../../fabric-platform/build.gradle.kts"
-}
-
-val forgeTargets = listOf(
-    "1.20",
-    "1.20.1",
-    "1.20.2",
-    "1.20.3",
-    "1.20.4",
-    "1.20.6",
-    "1.21-legacy",
-    "1.21-modern",
-    "1.21.11",
-    "26.1",
-    "26.2",
-    "26.3"
-)
-
-forgeTargets.forEach { targetFamily ->
-    val projectName = "forge-$targetFamily"
-    include(projectName)
-    project(":$projectName").projectDir = file("forge-targets/$projectName")
-    project(":$projectName").buildFileName = "../../forge-platform/build.gradle.kts"
+if (prebuiltRelease) {
+    val publishScript = file("gradle/publish-prebuilt.gradle.kts").toPath()
+    rootProject.children.filter { it.name != "core" }.forEach { target ->
+        target.buildFileName = target.projectDir.toPath().relativize(publishScript).toString()
+    }
 }
